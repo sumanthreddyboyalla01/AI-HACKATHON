@@ -49,12 +49,27 @@ class Settings(BaseSettings):
     rate_limit_auth_per_minute: int = Field(default=20, ge=1, le=1000)
     rate_limit_eval_per_minute: int = Field(default=120, ge=1, le=5000)
 
-    # LLM config (Groq default, Gemini configurable fallback) — used in Phase 4+
+    # LLM config (Groq default, Gemini configurable fallback)
     default_llm_provider: Literal["groq", "gemini"] = "groq"
     groq_api_key: str | None = None
     groq_model: str = "llama-3.3-70b-versatile"
+    groq_base_url: str = "https://api.groq.com/openai/v1"
+    groq_input_price_per_1m_usd: float = Field(default=0.59, ge=0.0)
+    groq_output_price_per_1m_usd: float = Field(default=0.79, ge=0.0)
+
     gemini_api_key: str | None = None
     gemini_model: str = "gemini-2.5-flash"
+    gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta"
+    gemini_input_price_per_1m_usd: float = Field(default=0.30, ge=0.0)
+    gemini_output_price_per_1m_usd: float = Field(default=2.50, ge=0.0)
+
+    # Agent reliability & MCP client controls
+    llm_timeout_seconds: float = Field(default=25.0, gt=1.0, le=120.0)
+    llm_max_retries: int = Field(default=2, ge=0, le=5)
+    agent_max_tool_calls_per_turn: int = Field(default=8, ge=1, le=20)
+    agent_max_turn_seconds: float = Field(default=45.0, gt=2.0, le=180.0)
+    agent_max_history_messages: int = Field(default=16, ge=4, le=60)
+    mcp_internal_url: str = "http://127.0.0.1:8000/mcp"
 
     # Simulated order lifecycle & delivery ETA parameters (documented in ARCHITECTURE.md)
     simulated_travel_speed_kmh: float = Field(default=20.0, gt=1.0, le=120.0)

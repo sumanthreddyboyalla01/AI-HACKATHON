@@ -1,9 +1,13 @@
 """ORM models package."""
 
 from app.models.entities import (
+    AgentState,
+    AgentUsageRecord,
     AuditLog,
     Cart,
     CartItem,
+    Conversation,
+    ConversationMessage,
     DatasetSeedRun,
     Dish,
     DishSafetyMetadata,
@@ -13,6 +17,7 @@ from app.models.entities import (
     OrderItem,
     OrderStatus,
     Restaurant,
+    ToolCallTrace,
     User,
     UserAddress,
     UserProfile,
@@ -20,9 +25,13 @@ from app.models.entities import (
 )
 
 __all__ = [
+    "AgentState",
+    "AgentUsageRecord",
     "AuditLog",
     "Cart",
     "CartItem",
+    "Conversation",
+    "ConversationMessage",
     "DatasetSeedRun",
     "Dish",
     "DishSafetyMetadata",
@@ -32,6 +41,7 @@ __all__ = [
     "OrderItem",
     "OrderStatus",
     "Restaurant",
+    "ToolCallTrace",
     "User",
     "UserAddress",
     "UserProfile",

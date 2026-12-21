@@ -1,7 +1,7 @@
 # Twiggy Genie — AI-Powered Food Ordering over MCP
 
 > **India AI Open — Round 2 (AI Engineer — Build)**
-> **Current Status:** **Phase 3 Complete** (Authenticated Remote MCP Server at exact `/mcp` using Official Python MCP SDK `mcp==1.30.0`, Streamable HTTP, 8 Mandatory + 7 Supporting Typed Tools, Real Client & Inspector Verification). Awaiting explicit approval before Phase 4 (Multi-Turn Genie Agent).
+> **Current Status:** **Phase 4 Complete (Code & Deterministic Orchestrator Verified)** — Hybrid Genie Agent (`backend/app/agent/`), real Groq primary + Gemini fallback adapters, real `/mcp` SDK bridge, explicit multi-stage approval controller, persistent conversations/traces/usage, English+Hinglish support, `POST /api/chat/stream`, and reproducible 40-intent eval harness ([eval/run_eval.py](eval/run_eval.py)). **Live 40-intent LLM run requires setting `GROQ_API_KEY` or `GEMINI_API_KEY` in `.env`** (no keys configured on this host; zero fabricated scores). Awaiting explicit approval before Phase 5 (Next.js Frontend).
 
 ---
 
@@ -198,4 +198,7 @@ npx -y @modelcontextprotocol/inspector --transport http \
 | `POST` | `/api/orders` | Bearer JWT | Atomic single-use checkout with full policy/price/lock revalidation |
 | `GET` | `/api/orders`, `/api/orders/{id}` | Bearer JWT | Owner-scoped order history & timeline (`tracking_simulated: true`) |
 | `POST` | `/api/orders/{id}/cancel` | Bearer JWT | Cancel strictly before `out_for_delivery` |
+| `POST` | `/api/chat/stream` | Bearer JWT | Authenticated Genie SSE stream over real `/mcp` tools (`conversation_init`, `text_delta`, `tool_start`, `tool_result`, `policy_decision`, `cart_update`, `confirmation_required`, `order_update`, `usage`, `error`, `done`) |
+| `GET` | `/api/conversations`, `/api/conversations/{id}` | Bearer JWT | Owner-scoped persistent history, constraints, state, sanitized tool traces & usage |
+| `GET` | `/api/me/preferences/derived` | Bearer JWT | Preference memory derived strictly from authorized past orders |
 | `GET` | `/api/orders/{id}/events` | Bearer JWT | Authenticated SSE live tracking (`Last-Event-ID` replay + heartbeat) |

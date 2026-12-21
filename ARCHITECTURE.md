@@ -246,6 +246,14 @@ sequenceDiagram
 
 ---
 
+## 9. Phase 4 Hybrid Genie Agent State Machine (`backend/app/agent/`)
+
+- **12 Explicit States:** `IDLE`, `CLARIFICATION_REQUIRED`, `SEARCHING`, `OPTIONS_PRESENTED`, `CART_EDITING`, `BUDGET_APPROVAL_REQUIRED`, `HIGH_VALUE_APPROVAL_REQUIRED`, `AWAITING_ORDER_CONFIRMATION`, `ORDER_PLACED`, `TRACKING`, `CANCELLED`, `ERROR`.
+- **LLM Providers (`providers.py`):** **Groq** default (`llama-3.3-70b-versatile`, OpenAI-compatible native tool calling, configurable pricing `$0.59/$0.79` per 1M) → automatic **Gemini** fallback (`gemini-2.5-flash`, native `functionDeclarations`, configurable pricing `$0.30/$2.50` per 1M). Honest `PROVIDER_UNAVAILABLE` if neither key is set or both fail.
+- **Zero DB Bypass (`mcp_bridge.py`):** Calls `/mcp` via official `mcp.client.streamable_http.streamablehttp_client` + `ClientSession` with the user's bearer token; discovers all 15 tool schemas dynamically.
+- **External Confirmation Controller (`state_machine.py`):** Runs deterministically outside the LLM. Enforces separate turns & distinct states for `authorize_budget_override`, `acknowledge_high_value`, and `place_order`. Blocks negated/ambiguous/quoted/injected approvals in English & Hinglish. Server-held `confirmation_id` and `big_order_ack_token` are injected **only** after controller authorization and redacted from every trace & SSE event.
+- **Reliability Controls (`orchestrator.py`):** DB row-lock per conversation, `client_message_id` idempotency, max 8 tool calls/turn, max 45s wall-clock timeout, repeated-action loop detection, unknown-tool rejection, and automatic approval invalidation on cart mutation.
+
 ## 8. Deployment & Infrastructure Topology (Target)
 
 | Layer | Local Dev (Phase 1+) | Cloud / Live Demo Target |

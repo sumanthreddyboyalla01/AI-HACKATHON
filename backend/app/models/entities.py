@@ -591,3 +591,162 @@ class AuditLog(Base):
     created_at: Mapped[DateTime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utc_now, server_default=text("now()")
     )
+
+
+# ---------------------------------------------------------------------------
+# 5. Phase 4: Persistent Genie Agent Conversations, Traces & Usage Accounting
+# ---------------------------------------------------------------------------
+class AgentState(StrEnum):
+    """Deterministic hybrid Genie conversation state machine."""
+
+    IDLE = "IDLE"
+    CLARIFICATION_REQUIRED = "CLARIFICATION_REQUIRED"
+    SEARCHING = "SEARCHING"
+    OPTIONS_PRESENTED = "OPTIONS_PRESENTED"
+    CART_EDITING = "CART_EDITING"
+    BUDGET_APPROVAL_REQUIRED = "BUDGET_APPROVAL_REQUIRED"
+    HIGH_VALUE_APPROVAL_REQUIRED = "HIGH_VALUE_APPROVAL_REQUIRED"
+    AWAITING_ORDER_CONFIRMATION = "AWAITING_ORDER_CONFIRMATION"
+    ORDER_PLACED = "ORDER_PLACED"
+    TRACKING = "TRACKING"
+    CANCELLED = "CANCELLED"
+    ERROR = "ERROR"
+
+
+AGENT_STATE_ENUM = Enum(
+    AgentState, name="agent_state", values_callable=lambda x: [e.value for e in x]
+)
+
+
+class Conversation(Base):
+    """Owner-scoped persistent Genie conversation with state & optimistic version lock."""
+
+    __tablename__ = "conversations"
+    __table_args__ = (
+        CheckConstraint("version >= 1", name="ck_conversation_version_pos"),
+        Index("idx_conversations_user_updated", "user_id", "updated_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    title: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    state: Mapped[AgentState] = mapped_column(
+        AGENT_STATE_ENUM, nullable=False, default=AgentState.IDLE, server_default="IDLE"
+    )
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+    constraints_json: Mapped[dict] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb")
+    )
+    # Server-side pending approval metadata (NEVER expose raw secret tokens in SSE/LLM!)
+    pending_approval_json: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    last_order_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("orders.id", ondelete="SET NULL"), nullable=True
+    )
+    total_prompt_tokens: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    total_completion_tokens: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    total_estimated_cost_usd: Mapped[Decimal] = mapped_column(
+        Numeric(12, 6), nullable=False, default=Decimal("0"), server_default="0"
+    )
+    created_at: Mapped[DateTime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utc_now, server_default=text("now()")
+    )
+    updated_at: Mapped[DateTime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=utc_now,
+        onupdate=utc_now,
+        server_default=text("now()"),
+    )
+
+
+class ConversationMessage(Base):
+    """Idempotent user/assistant messages belonging to a conversation."""
+
+    __tablename__ = "conversation_messages"
+    __table_args__ = (
+        CheckConstraint(
+            "role IN ('user', 'assistant', 'system_event')",
+            name="ck_conv_msg_role",
+        ),
+        UniqueConstraint("conversation_id", "client_message_id", name="uq_conv_msg_client_id"),
+        Index("idx_conv_messages_conv_created", "conversation_id", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    conversation_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("conversations.id", ondelete="CASCADE"), nullable=False
+    )
+    role: Mapped[str] = mapped_column(String(16), nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    client_message_id: Mapped[str | None] = mapped_column(String(96), nullable=True)
+    language_hint: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    created_at: Mapped[DateTime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utc_now, server_default=text("now()")
+    )
+
+
+class ToolCallTrace(Base):
+    """Sanitized MCP tool-call trace (no tokens, confirmation secrets, or PII)."""
+
+    __tablename__ = "tool_call_traces"
+    __table_args__ = (Index("idx_tool_traces_conv_created", "conversation_id", "created_at"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    conversation_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("conversations.id", ondelete="CASCADE"), nullable=False
+    )
+    message_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("conversation_messages.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    tool_name: Mapped[str] = mapped_column(String(64), nullable=False)
+    sanitized_args_json: Mapped[dict] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb")
+    )
+    result_summary_json: Mapped[dict] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb")
+    )
+    policy_decision: Mapped[str] = mapped_column(String(32), nullable=False)
+    error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    is_error: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    duration_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[DateTime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utc_now, server_default=text("now()")
+    )
+
+
+class AgentUsageRecord(Base):
+    """Per-LLM-call token usage & estimated USD cost accounting."""
+
+    __tablename__ = "agent_usage_records"
+    __table_args__ = (Index("idx_agent_usage_user_created", "user_id", "created_at"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    conversation_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("conversations.id", ondelete="CASCADE"), nullable=False
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    provider: Mapped[str] = mapped_column(String(32), nullable=False)
+    model: Mapped[str] = mapped_column(String(120), nullable=False)
+    prompt_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    completion_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    estimated_cost_usd: Mapped[Decimal] = mapped_column(
+        Numeric(12, 6), nullable=False, default=Decimal("0")
+    )
+    latency_ms: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    status: Mapped[str] = mapped_column(String(24), nullable=False)
+    created_at: Mapped[DateTime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utc_now, server_default=text("now()")
+    )

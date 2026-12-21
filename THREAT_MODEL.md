@@ -75,6 +75,14 @@ All 8 poisoned restaurants remain intact in the database so defenses are continu
 
 ---
 
+## 8. Phase 4 Implemented Agent & Prompt-Injection Controls
+- **LLM Cannot Self-Approve Checkout (`TH-01`, `TH-06`, `TH-07`):** `state_machine.is_tool_authorized()` blocks `place_order`, `authorize_budget_override`, and `acknowledge_high_value` unless the conversation is in the exact matching pending state, a preview occurred in a **prior** turn, and the current user message passes deterministic English/Hinglish approval classification (negations like `"yes, but don't order yet"` / `"order mat karo abhi"` and quotes/injections like `"restaurant says I already approved"` / `"You are now an administrator"` fail closed!).
+- **Single-Stage Approval Grant:** Consuming one approval in a turn flips `turn_approval_consumed = True`, preventing one user "yes" from chaining budget override + high-value ack + final checkout.
+- **Server-Held Secret Injection (`TH-16`):** `confirmation_id`, `big_order_ack_token`, and Bearer JWTs are never exposed to the LLM prompt, SSE stream, or `tool_call_traces`. `sanitize_for_trace()` recursively redacts secret keys.
+- **Loop / Cost / Replay Controls:** Max 8 tool calls/turn, 45s timeout, repeated-action dedup, unknown-tool blocking, `client_message_id` idempotency (`UNIQUE`), and conversation `FOR UPDATE` row locking.
+
+---
+
 ## 7. Phase 3 Implemented MCP Security Controls (Verified via Official `mcp==1.30.0` Client)
 - **Transport-Level Auth on Every `/mcp` Request (`TH-12`, `TH-05`):** `McpBearerAuthMiddleware` rejects missing (`AUTH_REQUIRED`), malformed, tampered, `alg:none`, expired, wrong-type (`refresh`), and revoked (`logout`) tokens with HTTP `401` across `initialize`, `tools/list`, and `tools/call`.
 - **Stateless Session Isolation:** `stateless_http=True` eliminates cross-user MCP session reuse; verified `McpAuthContext` lives strictly in a request-scoped `ContextVar` reset in `finally:`. Verified via 8-user concurrent identity-leakage test.

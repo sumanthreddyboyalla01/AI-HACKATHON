@@ -72,6 +72,12 @@ Because `intents.json` has **0 `eggetarian` intents** and **0 direct `R001`/`D00
 
 ---
 
+## 6. Phase 4 Status (Honest Execution Note)
+- Reproducible 40-intent harness implemented in `eval/run_eval.py` (connects via `POST /api/eval/token` → `POST /api/chat/stream` → real `/mcp`, deterministic graders, separate failure/refusal/clarification/dataset-gap reporting, fails fast with exit code `2` on `PROVIDER_UNAVAILABLE`).
+- **Live 40-intent LLM run status:** **BLOCKED on this host** because neither `GROQ_API_KEY` nor `GEMINI_API_KEY` is configured in `.env`. Zero fake benchmark metrics are recorded. Run `python eval/run_eval.py` once a live key is set in `.env` and the backend is running.
+
+---
+
 ## 5. Evaluation Output Format
 `eval/run_eval.py` writes two reproducible artifacts per run:
 - `eval/reports/<timestamp>.json`: Machine-readable per-intent pass/fail, latency percentiles (`p50`/`p95`), token usage, exact tool-call trace, DB snapshot hashes, git commit SHA, model ID, dataset SHA-256 check.

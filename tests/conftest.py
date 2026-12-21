@@ -64,7 +64,8 @@ def _truncate_mutable_tables() -> None:
         with engine.begin() as conn:
             conn.execute(
                 text(
-                    "TRUNCATE TABLE audit_logs, order_events, order_items, orders, "
+                    "TRUNCATE TABLE agent_usage_records, tool_call_traces, conversation_messages, "
+                    "conversations, audit_logs, order_events, order_items, orders, "
                     "order_confirmations, cart_items, carts, user_sessions, "
                     "user_addresses, user_profiles, users RESTART IDENTITY CASCADE"
                 )
