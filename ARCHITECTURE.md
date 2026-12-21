@@ -262,3 +262,20 @@ sequenceDiagram
 | Backend + `/mcp` | Uvicorn (Python 3.12+ container; note local host is 3.14 — pin 3.12 in Docker for rock-solid wheels) | Containerized FastAPI on Railway / Render / Fly.io (HTTPS required for public `/mcp`!) |
 | Frontend | Next.js dev / production server (`:3000`) | Vercel (or containerized alongside backend) |
 | LLM & Voice | **Groq API (default)** (tool-calling + Whisper) / **Gemini API (configurable fallback)** | Same via secret env vars |
+
+
+## Phase 5 Frontend BFF Architecture
+
+```
+Browser (Next.js 15.5.31, zero JWTs/secrets in JS)
+  ├── HttpOnly cookies: tg_access, tg_refresh, tg_conf, tg_hva
+  ├── Double-submit CSRF cookie/header: tg_csrf <-> X-CSRF-Token
+  └── Same-origin BFF (/api/auth/*, /api/bff/*)
+        ├── Auto-rotates refresh token once on FastAPI 401
+        ├── Strips confirmation_id, cart_hash, policy_hash, big_order_ack_token
+        ├── Clears tg_conf & tg_hva on any cart/profile/address mutation
+        ├── Proxies SSE streams zero-buffer (/chat/stream, /orders/{id}/events)
+        └── Forwards strictly server-authoritative dish_id/quantity payloads
+              ▼
+FastAPI + Authenticated /mcp (port 8000) ──► PostgreSQL
+```

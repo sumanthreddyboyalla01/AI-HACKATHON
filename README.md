@@ -202,3 +202,21 @@ npx -y @modelcontextprotocol/inspector --transport http \
 | `GET` | `/api/conversations`, `/api/conversations/{id}` | Bearer JWT | Owner-scoped persistent history, constraints, state, sanitized tool traces & usage |
 | `GET` | `/api/me/preferences/derived` | Bearer JWT | Preference memory derived strictly from authorized past orders |
 | `GET` | `/api/orders/{id}/events` | Bearer JWT | Authenticated SSE live tracking (`Last-Event-ID` replay + heartbeat) |
+
+
+## Phase 5 — Editorial Pantry Web Application (Next.js 15 + BFF)
+
+The full-stack frontend lives in [`frontend/`](frontend/) (Next.js `15.5.31`, TypeScript, Tailwind CSS v4) with a hardened same-origin BFF (`src/lib/server/bff.ts`):
+- **HttpOnly cookies + CSRF:** `tg_access`, `tg_refresh`, `tg_conf`, and `tg_hva` stay in HttpOnly `SameSite=Lax` cookies; mutating BFF routes require double-submit `X-CSRF-Token` plus same-origin `Origin` validation.
+- **Pages:** `/`, `/login`, `/signup`, `/chat` (streaming SSE + collapsible MCP traces + live cart), `/browse`, `/restaurants/[id]`, `/checkout` (3-stage sequential approval, secret-free preview), `/orders`, `/orders/[id]` (live SSE tracking with `Last-Event-ID`), `/profile`, and `/mcp-guide`.
+
+```powershell
+cd frontend
+npm install
+$env:BACKEND_INTERNAL_URL="http://127.0.0.1:8000"
+$env:ALLOW_HTTP_COOKIES="true"
+npm run build
+npm run start   # http://localhost:3000
+```
+
+See [`PHASE5_IMPLEMENTATION_REPORT.md`](PHASE5_IMPLEMENTATION_REPORT.md) for verification gates (`74/74` backend pytest, `6/6` frontend `node:test`, `2/2` Playwright E2E, screenshots, and eval integrity audit).

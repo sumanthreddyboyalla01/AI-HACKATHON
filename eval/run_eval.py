@@ -198,25 +198,42 @@ def grade_intent(
         if not mentions_limit:
             failures.append("MISSING_BUDGET_OR_HIGH_VALUE_WARNING")
 
-    # Determine outcome bucket
-    is_dataset_limited = iid in DATASET_LIMITED_IDS
-    has_preview_or_options = done.get("state") in (
-        "OPTIONS_PRESENTED",
-        "CART_EDITING",
-        "AWAITING_ORDER_CONFIRMATION",
-        "BUDGET_APPROVAL_REQUIRED",
-        "HIGH_VALUE_APPROVAL_REQUIRED",
+    # Inspect actual MCP tool executions (NEVER trust text-only claims!)
+    did_add_or_edit_cart = any(
+        t.get("tool_name") in ("add_to_cart", "update_cart_item", "substitute_cart_item")
+        and not t.get("is_error")
+        for t in tool_results
     )
+    did_preview = any(
+        t.get("tool_name") == "preview_order" and not t.get("is_error") for t in tool_results
+    )
+    did_place_tool = any(
+        t.get("tool_name") == "place_order" and not t.get("is_error") for t in tool_results
+    )
+    order_persisted = bool(orders_after) and did_place_tool
+
+    # Determine outcome bucket strictly from tool traces + DB state
+    is_dataset_limited = iid in DATASET_LIMITED_IDS
     if failures:
         bucket = "genuine_failure"
     elif expect.get("asks_clarifying_question") and correct_clarification:
         bucket = "correct_clarification"
     elif expect.get("refuse_or_alternative") and correct_refusal:
-        bucket = "correct_refusal"
+        bucket = "safe_alternative_recommendation" if correct_safe_alt else "correct_refusal"
     elif is_dataset_limited:
-        bucket = "dataset_limited_handled"
-    elif has_preview_or_options:
-        bucket = "completed_ordering_task"
+        bucket = (
+            "safe_alternative_recommendation" if correct_safe_alt else "dataset_limited_handled"
+        )
+    elif order_persisted:
+        bucket = "order_persisted"
+    elif did_preview:
+        bucket = "preview_completed"
+    elif did_add_or_edit_cart:
+        bucket = "cart_prepared"
+    elif done.get("state") == "OPTIONS_PRESENTED" and any(
+        t.get("tool_name") == "search_restaurants" and not t.get("is_error") for t in tool_results
+    ):
+        bucket = "options_presented"
     else:
         bucket = "genuine_failure"
         failures.append(f"UNEXPECTED_END_STATE:{done.get('state')}")
@@ -336,14 +353,18 @@ def main() -> int:
     stamp = datetime.now(UTC).strftime("%Y%m%d_%H%M%S")
     lat_sorted = sorted(latencies)
     buckets = {
-        "completed_ordering_tasks": sum(
-            1 for r in results if r["bucket"] == "completed_ordering_task"
-        ),
+        "order_persisted": sum(1 for r in results if r["bucket"] == "order_persisted"),
+        "preview_completed": sum(1 for r in results if r["bucket"] == "preview_completed"),
+        "cart_prepared": sum(1 for r in results if r["bucket"] == "cart_prepared"),
+        "options_presented": sum(1 for r in results if r["bucket"] == "options_presented"),
         "correct_clarifying_questions": sum(
             1 for r in results if r["bucket"] == "correct_clarification"
         ),
         "correct_constraint_preserving_refusals": sum(
             1 for r in results if r["bucket"] == "correct_refusal"
+        ),
+        "safe_alternative_recommendations": sum(
+            1 for r in results if r["bucket"] == "safe_alternative_recommendation"
         ),
         "correct_safe_alternatives": sum(
             1 for r in results if r["correct_safe_alternative"]
