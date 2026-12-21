@@ -1,0 +1,147 @@
+# Twiggy Genie — AI-Powered Food Ordering over MCP
+
+> **India AI Open — Round 2 (AI Engineer — Build)**
+> **Current Status:** **Phase 1 Complete** (PostgreSQL 16/18 Data Model, Idempotent Dataset Ingestion, Argon2id/JWT Auth, User Profiles, Addresses, `POST /api/eval/token`). Awaiting explicit approval before Phase 2 (Commerce API).
+
+---
+
+## Core Architecture Principle
+
+**The LLM is an untrusted planner, never the policy authority.** Every dietary, allergen, budget, closed-restaurant, confirmation-binding, high-value approval (`>₹2,000`), and ownership rule is enforced deterministically in Python backend code over PostgreSQL ACID transactions.
+
+**Pricing Rule:** Exact integer-paise arithmetic (`INR × 100`). **No invented delivery fees or GST** — checkout totals equal the exact sum of authoritative dish prices from PostgreSQL.
+
+**LLM Strategy (Phase 4+):** Groq as default tool-calling provider, Gemini as configurable fallback.
+
+---
+
+## Project Layout
+
+```text
+├── alembic.ini                 # Alembic config (repo root)
+├── docker-compose.yml          # PostgreSQL 16 + Python 3.12 FastAPI stack
+├── .env.example                # Placeholder env config (copy to .env; never commit .env)
+├── backend/
+│   ├── Dockerfile              # Python 3.12-slim container
+│   ├── pyproject.toml          # Dependencies, Ruff, and pytest config
+│   ├── requirements.lock.txt   # Pinned dependency lock file
+│   └── app/
+│       ├── core/               # config, Argon2id/JWT security, diet/allergen policies, rate limit
+│       ├── db/                 # SQLAlchemy 2.0 async engine, session, readiness probe
+│       ├── models/             # PostgreSQL schema (users, user_profiles, catalog, orders, audit)
+│       ├── schemas/            # Strict Pydantic v2 DTOs (extra="forbid")
+│       ├── services/           # Audit logging helper
+│       ├── api/                # health, auth, profile/addresses, POST /api/eval/token
+│       └── main.py             # FastAPI app + middleware + security headers
+├── migrations/                 # Reversible Alembic migrations
+├── scripts/                    # Idempotent dataset seeding + test DB bootstrap SQL
+├── tests/                      # Real-PostgreSQL pytest suite (auth, isolation, seed, constraints)
+├── data/raw/twiggy_genie_v1/   # Immutable raw dataset (SHA-256 verified)
+├── frontend/                   # Next.js TypeScript frontend (Phase 5)
+└── docs/                       # Supporting documentation (Phase 0 design docs at repo root)
+```
+
+---
+
+## Phase 0 & Phase 1 Documentation
+
+- [DATASET_AUDIT.md](DATASET_AUDIT.md) — Read-only dataset audit, SHA-256 hashes, 9 closed venues, 8 prompt-injected descriptions, dish-level feasibility matrix
+- [REQUIREMENTS_TRACEABILITY.md](REQUIREMENTS_TRACEABILITY.md) — Official Round 2 rubric (130 raw / 100 cap; 50% project + 50% walkthrough) → modules & tests
+- [ARCHITECTURE.md](ARCHITECTURE.md) — System architecture & separation of trust boundaries
+- [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) — PostgreSQL schema & transactional invariants
+- [MCP_CONTRACT.md](MCP_CONTRACT.md) — Phase 3 remote `/mcp` Streamable HTTP contract (all 8 tools)
+- [THREAT_MODEL.md](THREAT_MODEL.md) — STRIDE + OWASP LLM01–LLM10 threat model
+- [EVALUATION_PLAN.md](EVALUATION_PLAN.md) — Reproducible 40-intent end-to-end eval plan
+- [IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md) — Phases 1–7 plan & exit gates
+
+---
+
+## Reproducible Startup (Docker Compose — Approved Stack)
+
+```bash
+cp .env.example .env
+# Edit .env: set strong POSTGRES_PASSWORD and generate JWT_SECRET_KEY:
+#   python -c "import secrets; print(secrets.token_urlsafe(48))"
+docker compose up --build
+```
+
+The backend container automatically runs:
+1. `alembic -c /app/alembic.ini upgrade head`
+2. `python /app/scripts/seed_dataset.py` (verifies SHA-256 checksums; idempotent!)
+3. `uvicorn app.main:app --app-dir /app/backend --host 0.0.0.0 --port 8000`
+
+Check readiness:
+```bash
+curl http://localhost:8000/health/ready
+```
+
+---
+
+## Local Development Without Docker
+
+```bash
+# 1. Copy and configure .env pointing DATABASE_URL and TEST_DATABASE_URL at your PostgreSQL instance
+cp .env.example .env
+
+# 2. Install backend + dev dependencies
+cd backend
+python -m venv .venv
+.venv\Scripts\activate      # or: source .venv/bin/activate
+pip install -e ".[dev]"
+
+# 3. Migrate and seed (from repo root)
+cd ..
+alembic -c alembic.ini upgrade head
+python scripts/seed_dataset.py
+
+# 4. Run API server
+uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
+
+# 5. Run real-PostgreSQL test suite, lint & vulnerability scan
+cd backend
+pytest -v
+ruff check app ../tests ../scripts
+pip-audit
+```
+
+---
+
+## Evaluation Token Endpoint (`POST /api/eval/token`)
+
+No extra API key or prior login is required. Each call creates a **fresh, isolated** evaluation user, profile, city-centroid default address, and empty cart, returning a real bearer JWT verified by the same session/revocation auth layer as normal users:
+
+```bash
+curl -X POST http://localhost:8000/api/eval/token \
+  -H "Content-Type: application/json" \
+  -d '{
+    "diet": "veg",
+    "allergens": ["peanut"],
+    "city": "Bengaluru",
+    "budget": 500
+  }'
+```
+
+Response:
+```json
+{
+  "token": "<signed-jwt-bearer-token>"
+}
+```
+
+Supported diets: `veg`, `jain`, `eggetarian`, `nonveg`.
+Allergen aliases (e.g., `peanuts`, `groundnut`, `badam`, `kaju`, `milk`, `soya`, `prawns`, `maida`, `anda`) are normalized deterministically to canonical tokens. Unknown allergens, unsupported cities, extra fields, or non-positive budgets return HTTP `422`.
+
+---
+
+## Phase 1 Endpoints
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| `GET` | `/health`, `/health/live`, `/health/ready` | Public | Liveness & PostgreSQL readiness probes |
+| `POST` | `/api/auth/signup` | Public (rate-limited) | Register user, separate profile, default address, empty cart |
+| `POST` | `/api/auth/login` | Public (rate-limited) | Constant-time Argon2id login (generic errors) |
+| `POST` | `/api/auth/refresh` | Refresh JWT | Single-use rotation + reuse detection revoking session family |
+| `POST` | `/api/auth/logout` | Bearer JWT | Revokes access/eval `jti` + optional refresh token |
+| `GET` / `PUT` | `/api/me/profile` | Bearer JWT | Read/update own diet, normalized allergens, city, budget |
+| `GET` / `POST` / `PUT` / `DELETE` | `/api/me/addresses` | Bearer JWT | Owner-scoped delivery address CRUD |
+| `POST` | `/api/eval/token` | Public (rate-limited) | Fresh isolated eval user + Bearer JWT |

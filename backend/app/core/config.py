@@ -1,0 +1,95 @@
+"""Application settings loaded strictly from environment variables."""
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+_FORBIDDEN_SECRET_SUBSTRINGS = (
+    "replace_with",
+    "change_me",
+    "your_",
+    "secret_key_here",
+    "example",
+)
+
+
+class Settings(BaseSettings):
+    """Fail-fast configuration with zero hardcoded production secrets."""
+
+    model_config = SettingsConfigDict(
+        env_file=str(_REPO_ROOT / ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+        case_sensitive=False,
+    )
+
+    app_env: Literal["development", "testing", "production"] = "development"
+    app_name: str = "Twiggy Genie"
+    app_version: str = "0.1.0"
+    debug: bool = False
+
+    # Required — no hardcoded default credentials
+    database_url: str = Field(..., min_length=12)
+    test_database_url: str | None = None
+
+    # Required — no hardcoded default secret
+    jwt_secret_key: str = Field(..., min_length=32)
+    jwt_algorithm: Literal["HS256"] = "HS256"
+    jwt_access_token_expire_minutes: int = Field(default=30, ge=1, le=240)
+    jwt_refresh_token_expire_days: int = Field(default=7, ge=1, le=30)
+    jwt_eval_token_expire_minutes: int = Field(default=120, ge=5, le=1440)
+
+    cors_origins: str = "http://localhost:3000"
+
+    rate_limit_enabled: bool = True
+    rate_limit_auth_per_minute: int = Field(default=20, ge=1, le=1000)
+    rate_limit_eval_per_minute: int = Field(default=120, ge=1, le=5000)
+
+    # LLM config (Groq default, Gemini configurable fallback) — used in Phase 4+
+    default_llm_provider: Literal["groq", "gemini"] = "groq"
+    groq_api_key: str | None = None
+    groq_model: str = "llama-3.3-70b-versatile"
+    gemini_api_key: str | None = None
+    gemini_model: str = "gemini-2.5-flash"
+
+    dataset_dir: str = "data/raw/twiggy_genie_v1/twiggy_genie_v1"
+
+    @field_validator("jwt_secret_key")
+    @classmethod
+    def reject_placeholder_secret(cls, value: str) -> str:
+        lower = value.lower()
+        if any(marker in lower for marker in _FORBIDDEN_SECRET_SUBSTRINGS):
+            raise ValueError(
+                "JWT_SECRET_KEY contains a placeholder value; generate a real random secret."
+            )
+        return value
+
+    @field_validator("database_url")
+    @classmethod
+    def require_postgres_asyncpg(cls, value: str) -> str:
+        if not value.startswith(("postgresql+asyncpg://", "postgresql://", "postgres://")):
+            raise ValueError("DATABASE_URL must be a PostgreSQL connection URL.")
+        return value
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [item.strip() for item in self.cors_origins.split(",") if item.strip()]
+
+    @property
+    def resolved_dataset_dir(self) -> Path:
+        path = Path(self.dataset_dir)
+        return path if path.is_absolute() else (_REPO_ROOT / path).resolve()
+
+    @property
+    def sync_database_url(self) -> str:
+        return self.database_url.replace("postgresql+asyncpg://", "postgresql+psycopg://", 1)
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Return cached settings instance."""
+    return Settings()

@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  backend-phase1:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: twiggy
+          POSTGRES_PASSWORD: ci_ephemeral_password_only
+          POSTGRES_DB: twiggy_genie
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U twiggy -d twiggy_genie"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      APP_ENV: testing
+      DATABASE_URL: postgresql+asyncpg://twiggy:ci_ephemeral_password_only@localhost:5432/twiggy_genie
+      TEST_DATABASE_URL: postgresql+asyncpg://twiggy:ci_ephemeral_password_only@localhost:5432/twiggy_genie_test
+      JWT_SECRET_KEY: ci_only_ephemeral_signing_key_not_used_anywhere_else_9876543210
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Create test database
+        run: |
+          sudo apt-get update && sudo apt-get install -y postgresql-client
+          PGPASSWORD=ci_ephemeral_password_only createdb -h localhost -U twiggy twiggy_genie_test
+
+      - name: Install backend + dev dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e "./backend[dev]"
+
+      - name: Lint and format check
+        run: |
+          ruff check backend/app tests scripts
+          ruff format --check backend/app tests scripts
+
+      - name: Run migrations and idempotent double seed
+        run: |
+          alembic -c alembic.ini upgrade head
+          python scripts/seed_dataset.py
+          python scripts/seed_dataset.py
+
+      - name: Run real-PostgreSQL pytest suite
+        run: pytest -v --tb=short
+
+      - name: Dependency vulnerability scan
+        run: pip-audit --skip-editable
