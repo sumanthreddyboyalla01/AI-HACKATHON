@@ -5,6 +5,7 @@ raises ProviderUnavailableError honestly.
 """
 
 import asyncio
+import contextlib
 import json
 import time
 import uuid
@@ -121,6 +122,7 @@ class GroqProvider:
             "model": self.model,
             "messages": api_messages,
             "temperature": temperature,
+            "max_completion_tokens": 1536,
         }
         if tools:
             body["tools"] = [
@@ -148,12 +150,32 @@ class GroqProvider:
                 latency_ms = int((time.perf_counter() - t0) * 1000)
 
                 if resp.status_code in (429, 500, 502, 503, 504) and attempt < self._max_retries:
-                    await asyncio.sleep(0.5 * (2**attempt))
+                    retry_after = resp.headers.get("retry-after")
+                    wait_s = 2.0 * (2**attempt)
+                    if retry_after:
+                        with contextlib.suppress(ValueError):
+                            wait_s = min(18.0, max(1.0, float(retry_after)))
+                    await asyncio.sleep(wait_s)
                     continue
+                if resp.status_code == 400 and attempt < self._max_retries:
+                    err_code = None
+                    try:
+                        err_code = (resp.json().get("error") or {}).get("code")
+                    except (ValueError, AttributeError):
+                        err_code = None
+                    if err_code == "tool_use_failed":
+                        body["temperature"] = 0.0
+                        await asyncio.sleep(0.5)
+                        continue
                 if resp.status_code >= 400:
+                    err_code = None
+                    try:
+                        err_code = (resp.json().get("error") or {}).get("code")
+                    except (ValueError, AttributeError):
+                        err_code = None
                     raise ProviderUnavailableError(
                         f"Groq returned HTTP {resp.status_code}.",
-                        details={"status_code": resp.status_code},
+                        details={"status_code": resp.status_code, "error_code": err_code},
                     )
 
                 data = resp.json()
@@ -339,7 +361,12 @@ class GeminiProvider:
                 latency_ms = int((time.perf_counter() - t0) * 1000)
 
                 if resp.status_code in (429, 500, 502, 503, 504) and attempt < self._max_retries:
-                    await asyncio.sleep(0.5 * (2**attempt))
+                    retry_after = resp.headers.get("retry-after")
+                    wait_s = 2.0 * (2**attempt)
+                    if retry_after:
+                        with contextlib.suppress(ValueError):
+                            wait_s = min(18.0, max(1.0, float(retry_after)))
+                    await asyncio.sleep(wait_s)
                     continue
                 if resp.status_code >= 400:
                     raise ProviderUnavailableError(

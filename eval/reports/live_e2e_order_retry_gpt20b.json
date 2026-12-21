@@ -1,0 +1,17 @@
+{
+  "t1_state": "AWAITING_ORDER_CONFIRMATION",
+  "t1_tools": [
+    "preview_order"
+  ],
+  "t2_state": "ORDER_PLACED",
+  "t2_tools": [
+    "place_order"
+  ],
+  "t2_policies": [],
+  "t2_reply": "\u2705 Order placed!  \n**Order ID:** TWG-20261221-93C4F3  \n**Restaurant:** Chaat\u202fHub\u202f1  \n**Item:** Mysore\u202fMasala\u202fDosa \u00d7\u202f1 \u2013 \u20b9343.00  \n**Total:** \u20b9343.00  \n**Estimated delivery:** 42\u202fminutes  \n\nYou\u2019ll receive updates as the order progresses. Enjo",
+  "orders_after_confirm": 1,
+  "orders_after_duplicate_retry": 1,
+  "retry_replayed": true,
+  "order_total_paise": 34300,
+  "order_status": "placed"
+}

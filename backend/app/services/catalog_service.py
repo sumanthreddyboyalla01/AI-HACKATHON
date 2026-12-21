@@ -2,12 +2,12 @@
 
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.errors import CommerceError, ErrorCode
-from app.core.policies import normalize_allergens
+from app.core.policies import DietType, normalize_allergens
 from app.models.entities import (
     Dish,
     DishSafetyMetadata,
@@ -21,6 +21,7 @@ from app.schemas.commerce import (
     MenuDishItem,
     MenuRestaurantHeader,
     RestaurantSearchItem,
+    SafeAlternativeItem,
     SearchRestaurantsRequest,
     SearchRestaurantsResponse,
     UntrustedDescription,
@@ -89,6 +90,79 @@ async def resolve_delivery_address(
     return addr
 
 
+async def _fetch_empty_result_suggestions(
+    db: AsyncSession,
+    *,
+    target_city: str,
+    effective_diet: DietType,
+    effective_allergens: list[str],
+    max_price_paise: int | None,
+) -> tuple[list[str], list[SafeAlternativeItem]]:
+    """Return safe open cuisines and top-3 safe dishes in target_city on empty search."""
+    alt_rests = (
+        (
+            await db.execute(
+                select(Restaurant)
+                .where(
+                    func.lower(Restaurant.city) == target_city.lower(),
+                    Restaurant.is_open.is_(True),
+                )
+                .order_by(Restaurant.rating.desc(), Restaurant.id.asc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if not alt_rests:
+        return [], []
+    alt_r_map = {r.id: r for r in alt_rests}
+    alt_d_rows = (
+        await db.execute(
+            select(Dish, DishSafetyMetadata)
+            .outerjoin(DishSafetyMetadata, DishSafetyMetadata.dish_id == Dish.id)
+            .where(Dish.restaurant_id.in_(list(alt_r_map.keys())))
+            .order_by(Dish.rating.desc(), Dish.price_paise.asc(), Dish.id.asc())
+        )
+    ).all()
+    seen_cuisines: set[str] = set()
+    safe_alternatives: list[SafeAlternativeItem] = []
+    for dish, meta in alt_d_rows:
+        ev = evaluate_dish_safety(
+            dish_name=dish.name,
+            dish_veg_type=dish.veg_type,
+            dish_jain_friendly=dish.jain_friendly,
+            dish_raw_allergens=list(dish.allergens),
+            dish_inferred_allergens=(list(meta.inferred_potential_allergens) if meta else None),
+            dish_advisory_notes=list(meta.advisory_notes) if meta else None,
+            user_diet=effective_diet,
+            user_allergens=effective_allergens,
+            restaurant_is_open=True,
+        )
+        if not (ev.diet_compatible and not ev.allergen_conflicts):
+            continue
+        if max_price_paise is not None and dish.price_paise > max_price_paise:
+            continue
+        rest_obj = alt_r_map[dish.restaurant_id]
+        seen_cuisines.add(rest_obj.cuisine)
+        if len(safe_alternatives) < 3:
+            safe_alternatives.append(
+                SafeAlternativeItem(
+                    restaurant_id=rest_obj.id,
+                    restaurant_name=rest_obj.name,
+                    cuisine=rest_obj.cuisine,
+                    dish_id=dish.id,
+                    dish_name=dish.name,
+                    price_paise=dish.price_paise,
+                    price_inr=round(dish.price_paise / 100.0, 2),
+                    spice_level=dish.spice_level,
+                    veg_type=dish.veg_type,
+                    jain_friendly=dish.jain_friendly,
+                    rating=float(dish.rating),
+                )
+            )
+    return sorted(seen_cuisines), safe_alternatives
+
+
 async def search_restaurants(
     db: AsyncSession,
     *,
@@ -129,6 +203,13 @@ async def search_restaurants(
 
     restaurants = (await db.execute(r_stmt)).scalars().all()
     if not restaurants:
+        avail_cuisines, safe_alts = await _fetch_empty_result_suggestions(
+            db,
+            target_city=target_city,
+            effective_diet=effective_diet,
+            effective_allergens=effective_allergens,
+            max_price_paise=max_price_paise,
+        )
         return SearchRestaurantsResponse(
             city=target_city,
             applied_diet=effective_diet,
@@ -139,6 +220,8 @@ async def search_restaurants(
             offset=params.offset,
             results_empty_reason="NO_RESTAURANTS_MATCH_FILTERS",
             restaurants=[],
+            available_cuisines_in_city=avail_cuisines,
+            suggested_safe_alternatives=safe_alts,
         )
 
     rest_ids = [r.id for r in restaurants]
@@ -158,14 +241,19 @@ async def search_restaurants(
         dishes_by_rest[dish.restaurant_id].append((dish, meta))
 
     query_lower = params.query.lower().strip() if params.query else None
+    query_tokens = [tok for tok in query_lower.split() if tok] if query_lower else []
     matched_items: list[RestaurantSearchItem] = []
+
+    def _matches_query(target: str) -> bool:
+        if not query_tokens:
+            return True
+        tl = target.lower()
+        return all(tok in tl for tok in query_tokens)
 
     for r in restaurants:
         rest_name_or_cuisine_hit = False
-        if query_lower:
-            rest_name_or_cuisine_hit = (
-                query_lower in r.name.lower() or query_lower in r.cuisine.lower()
-            )
+        if query_tokens:
+            rest_name_or_cuisine_hit = _matches_query(f"{r.name} {r.cuisine}")
 
         eligible_dishes: list[Dish] = []
         for dish, meta in dishes_by_rest[r.id]:
@@ -192,11 +280,7 @@ async def search_restaurants(
             if params.max_spice_level is not None and dish.spice_level > params.max_spice_level:
                 continue
             # Match actual dishes independently of restaurant name/cuisine labels
-            if (
-                query_lower
-                and not rest_name_or_cuisine_hit
-                and query_lower not in dish.name.lower()
-            ):
+            if query_tokens and not rest_name_or_cuisine_hit and not _matches_query(dish.name):
                 continue
             eligible_dishes.append(dish)
 
@@ -294,8 +378,17 @@ async def search_restaurants(
     page = matched_items[params.offset : params.offset + params.limit]
 
     reason = None
+    available_cuisines: list[str] = []
+    safe_alternatives: list[SafeAlternativeItem] = []
     if total == 0:
         reason = "NO_SAFE_MATCHING_DISHES"
+        available_cuisines, safe_alternatives = await _fetch_empty_result_suggestions(
+            db,
+            target_city=target_city,
+            effective_diet=effective_diet,
+            effective_allergens=effective_allergens,
+            max_price_paise=max_price_paise,
+        )
 
     return SearchRestaurantsResponse(
         city=target_city,
@@ -307,6 +400,8 @@ async def search_restaurants(
         offset=params.offset,
         results_empty_reason=reason,
         restaurants=page,
+        available_cuisines_in_city=available_cuisines,
+        suggested_safe_alternatives=safe_alternatives,
     )
 
 

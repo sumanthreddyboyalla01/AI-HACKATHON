@@ -482,16 +482,24 @@ async def test_provider_timeout_and_missing_key_recovery(
         e["event"] == "error" and e["data"]["code"] == "PROVIDER_TIMEOUT" for e in ev
     )
 
-    # 2. Live /api/chat/stream without any configured key returns honest PROVIDER_UNAVAILABLE
-    async with httpx.AsyncClient(base_url=live_mcp_base, timeout=15.0) as c:
-        resp = await c.post(
-            "/api/chat/stream",
-            headers={"Authorization": f"Bearer {tok}"},
-            json={"message": "order spicy veg food under 300"},
-        )
-        assert resp.status_code == 200
-        assert "PROVIDER_UNAVAILABLE" in resp.text
-        conv_count = await db_session.scalar(
-            select(func.count()).select_from(Conversation)
-        )
-        assert conv_count >= 1
+    # 2. Missing provider keys return honest PROVIDER_UNAVAILABLE hermetically
+    # (never depends on or spends a developer's real local .env API key).
+    from app.agent.providers import FallbackLLMRouter
+
+    no_key_settings = get_settings().model_copy(
+        update={"groq_api_key": None, "gemini_api_key": None}
+    )
+    ev_unavail = await _run_turn(
+        db=db_session,
+        base_url=live_mcp_base,
+        token=tok,
+        user_id=uid,
+        message="order spicy veg food under 300",
+        llm=FallbackLLMRouter(no_key_settings),
+    )
+    assert any(
+        e["event"] == "error" and e["data"]["code"] == "PROVIDER_UNAVAILABLE"
+        for e in ev_unavail
+    )
+    conv_count = await db_session.scalar(select(func.count()).select_from(Conversation))
+    assert conv_count >= 1

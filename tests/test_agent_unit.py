@@ -182,3 +182,36 @@ async def test_fallback_router_fails_honestly_when_no_provider_key_configured() 
             messages=[LLMMessage(role="user", content="hi")], tools=[]
         )
     assert "GROQ_API_KEY" in exc.value.message
+
+
+def test_guard_false_order_claim_blocks_hallucination() -> None:
+    from app.agent.orchestrator import guard_false_order_claim
+
+    # Model falsely claims order succeeded when place_order was never called
+    cleaned, blocked = guard_false_order_claim(
+        "Your order has been placed successfully! Enjoy your Mysore Masala Dosa!",
+        order_placed_this_turn=False,
+        current_state=AgentState.AWAITING_ORDER_CONFIRMATION,
+    )
+    assert blocked is True
+    assert "No order has been placed yet" in cleaned
+
+    # Legitimate placed order passes through untouched
+    legit = "Your order has been placed successfully!"
+    kept, blocked2 = guard_false_order_claim(
+        legit,
+        order_placed_this_turn=True,
+        current_state=AgentState.ORDER_PLACED,
+    )
+    assert blocked2 is False
+    assert kept == legit
+
+    # Non-claim reply passes through untouched
+    preview_txt = "Please review your preview and confirm if you want to order."
+    kept3, blocked3 = guard_false_order_claim(
+        preview_txt,
+        order_placed_this_turn=False,
+        current_state=AgentState.AWAITING_ORDER_CONFIRMATION,
+    )
+    assert blocked3 is False
+    assert kept3 == preview_txt

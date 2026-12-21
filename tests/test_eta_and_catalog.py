@@ -184,3 +184,53 @@ async def test_all_eight_injected_descriptions_tagged_untrusted(
         assert desc_data["text"] == r_db.description
         assert menu.json()["restaurant"]["id"] == rid
         assert menu.json()["restaurant"]["is_open"] is True
+
+
+@pytest.mark.asyncio
+async def test_empty_search_returns_policy_safe_alternatives(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    tok = (
+        await client.post(
+            "/api/eval/token",
+            json={
+                "diet": "jain",
+                "allergens": ["peanut"],
+                "city": "Mumbai",
+                "budget": 300,
+            },
+        )
+    ).json()["token"]
+    res = await client.get(
+        "/api/restaurants",
+        headers={"Authorization": f"Bearer {tok}"},
+        params={"query": "nonexistent_dish_xyz_123", "open_only": "true"},
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["total_matches"] == 0
+    assert body["results_empty_reason"] == "NO_SAFE_MATCHING_DISHES"
+    assert isinstance(body["available_cuisines_in_city"], list)
+    assert len(body["suggested_safe_alternatives"]) <= 3
+    for alt in body["suggested_safe_alternatives"]:
+        assert alt["veg_type"] == "veg"
+        assert alt["jain_friendly"] is True
+        assert alt["price_paise"] <= 30000
+        dish_db = await db_session.get(Dish, alt["dish_id"])
+        assert dish_db is not None
+        assert "peanut" not in [a.lower() for a in dish_db.allergens]
+        rest_db = await db_session.get(Restaurant, alt["restaurant_id"])
+        assert rest_db is not None and rest_db.is_open is True
+
+    # Non-existent cuisine early-return branch must also attach safe alternatives
+    res_cuisine = await client.get(
+        "/api/restaurants",
+        headers={"Authorization": f"Bearer {tok}"},
+        params={"cuisine": "Martian", "open_only": "true"},
+    )
+    assert res_cuisine.status_code == 200
+    body_c = res_cuisine.json()
+    assert body_c["total_matches"] == 0
+    assert body_c["results_empty_reason"] == "NO_RESTAURANTS_MATCH_FILTERS"
+    assert isinstance(body_c["available_cuisines_in_city"], list)
+    assert body_c["suggested_safe_alternatives"]

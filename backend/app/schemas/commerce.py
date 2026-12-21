@@ -98,6 +98,20 @@ class RestaurantSearchItem(BaseModel):
     top_matching_dishes: list[DishSummary]
 
 
+class SafeAlternativeItem(BaseModel):
+    restaurant_id: str
+    restaurant_name: str
+    cuisine: str
+    dish_id: str
+    dish_name: str
+    price_paise: int
+    price_inr: float
+    spice_level: int
+    veg_type: VegType
+    jain_friendly: bool
+    rating: float
+
+
 class SearchRestaurantsResponse(BaseModel):
     city: str
     applied_diet: DietType
@@ -108,6 +122,8 @@ class SearchRestaurantsResponse(BaseModel):
     offset: int
     results_empty_reason: str | None = None
     restaurants: list[RestaurantSearchItem]
+    available_cuisines_in_city: list[str] = Field(default_factory=list)
+    suggested_safe_alternatives: list[SafeAlternativeItem] = Field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------

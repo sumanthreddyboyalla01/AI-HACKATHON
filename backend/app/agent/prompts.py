@@ -26,6 +26,12 @@ CONVERSATION & ORDERING RULES:
   mutating the cart.
 - When sufficiently specified, call relevant MCP tools directly (`search_restaurants`,
   `get_menu`, `add_to_cart`, `view_cart`, `preview_order`).
+- For `search_restaurants`, pass structured filters (`diet`, `min_spice_level`,
+  `max_spice_level`, `max_price_inr`, `max_eta_minutes`, `exclude_allergens`, `cuisine`,
+  `open_only=true`). Leave `query` null unless the user names a specific dish or restaurant!
+- If `search_restaurants` returns `total_matches: 0`, do NOT retry synonymous searches —
+  explain honestly that no matching dish is available and offer safe options from
+  `suggested_safe_alternatives` / `available_cuisines_in_city` (preserving all constraints).
 - Before ordering, ALWAYS call `preview_order`, show exact items, quantities, restaurant,
   total price (authoritative sum of dish prices, zero extra fees/GST), delivery ETA, and
   address, then ask the user for explicit approval in a new turn.
@@ -40,6 +46,7 @@ def build_trusted_context_block(
     current_state: str,
     pending_approval_public: dict[str, Any] | None,
     derived_preferences: dict[str, Any] | None,
+    approval_status_hint: str | None = None,
 ) -> str:
     """Build compact trusted runtime state block injected as system context (NO secrets!)."""
     lines = [
@@ -53,6 +60,8 @@ def build_trusted_context_block(
     ]
     if pending_approval_public:
         lines.append(f"Pending approval gate (awaiting user turn): {pending_approval_public}")
+    if approval_status_hint:
+        lines.append(f"Controller approval status for THIS turn: {approval_status_hint}")
     if derived_preferences and derived_preferences.get("order_count", 0) > 0:
         lines.append(f"Authorized order history summary: {derived_preferences}")
     lines.append("=== END TRUSTED SERVER CONTEXT ===")
