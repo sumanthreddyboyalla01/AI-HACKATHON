@@ -1,5 +1,11 @@
 # MCP_CONTRACT.md — Twiggy Genie Remote MCP Server Contract
 
+> **Phase 3 Implementation Status:** Implemented using the **official Python MCP SDK (`mcp==1.30.0`)** at the **exact** endpoint `/mcp` (zero HTTP 307 redirect, zero `/mcp/mcp`). Exposes all **8 mandatory tools** (`search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`) plus **7 narrowly scoped supporting tools** (`update_cart_item`, `remove_from_cart`, `clear_cart`, `substitute_cart_item`, `authorize_budget_override`, `acknowledge_high_value`, `get_user_profile`) enabling multi-turn cart edits and server-validated budget/`>₹2,000` authorizations.
+>
+> **Human Consent Clarification:** Possession of a `confirmation_id` proves a valid server-side preview and transaction binding — **not** cryptographic proof of human consent. The Phase 4 Genie agent independently enforces explicit human approval before calling `place_order`.
+>
+> **MCP Error Code Mapping:** `ALLERGEN_CONFLICT → ALLERGEN_VIOLATION`, `CONFIRMATION_INVALID → CONFIRMATION_REQUIRED`, `CONFIRMATION_SUPERSEDED / PRICE_CHANGED → CONFIRMATION_INVALIDATED`, `BIG_ORDER_ACK_REQUIRED → HIGH_VALUE_ACK_REQUIRED`, `BUDGET_OVERRIDE_REQUIRED → BUDGET_EXCEEDED` (with `requires_budget_override: true`), `NOT_FOUND` (order ops) `→ ORDER_NOT_FOUND`, `ILLEGAL_STATE_TRANSITION / ORDER_NOT_CANCELLABLE → INVALID_ORDER_TRANSITION`.
+>
 > **Phase 2 Alignment Note:** Order status enum uses `PLACED -> ACCEPTED -> PREPARING -> OUT_FOR_DELIVERY -> DELIVERED` (+ `CANCELLED`). High-value (`>₹2,000`) and budget-override authorizations are **server-validated DB records** (`acknowledge_high_value` mints `big_order_ack_token` hashed in PostgreSQL; `authorize_budget_override` authorizes a specific confirmation without altering `user_profiles.budget_paise`). Supplementary safety metadata (`Fish Fry` → `fish`, `Bhel Puri` → `gluten`) is **enforced**, not merely advisory.
 
 > **Transport:** Streamable HTTP (`modelcontextprotocol/python-sdk` `FastMCP`)

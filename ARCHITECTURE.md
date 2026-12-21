@@ -144,13 +144,14 @@ twiggy-genie/
 
 ## 4. FastAPI + FastMCP Streamable HTTP Mounting Strategy
 
-Based on `modelcontextprotocol/python-sdk` Streamable HTTP specifications:
-- Initialize `FastMCP("Twiggy Genie MCP", stateless_http=True, json_response=True)`.
-- Mount via `app.mount("/mcp", mcp.streamable_http_app())` wrapped in `BearerAuthMiddleware`.
+Based on official `mcp==1.30.0` (`FastMCP`) Streamable HTTP implementation (verified in Phase 3):
+- Initialize `FastMCP("Twiggy Genie MCP", streamable_http_path="/mcp", stateless_http=True, json_response=True)`.
+- Wrap `mcp.streamable_http_app()` with `McpBearerAuthMiddleware` (validating Bearer JWT + DB `user_sessions` `jti` on EVERY request: init, list, call).
+- Attach via a custom `_ExactPathASGIRoute("/mcp", ...)` so `/mcp` serves directly with **zero HTTP 307 trailing-slash redirect** and **zero `/mcp/mcp` double-mount**.
 - Forward lifespan explicitly in FastAPI's `@asynccontextmanager async def lifespan(app)`:
   ```python
   async with mcp.session_manager.run():
-      # Also start order lifecycle simulator background task
+      # Also start restart-safe order lifecycle simulator background task
       yield
   ```
 - **Why `stateless_http=True`:** Avoids sticky-session failures behind reverse proxies / cloud containers (Render, Railway, Cloud Run, Fly.io) while preserving full Streamable HTTP JSON-RPC compatibility. All session state (carts, confirmations, orders, preferences) lives durably in PostgreSQL.

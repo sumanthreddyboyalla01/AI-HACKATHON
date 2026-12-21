@@ -10,12 +10,35 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from starlette.routing import Match, Route
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.api import auth, commerce, eval_token, health, profile
 from app.core.config import get_settings
 from app.core.errors import CommerceError
 from app.db.session import dispose_engine, get_session_factory
+from app.mcp_server.observability import mcp_metrics
+from app.mcp_server.server import build_authenticated_mcp_asgi_app, mcp
 from app.services.order_service import process_due_order_transitions
+
+
+class _ExactPathASGIRoute(Route):
+    """Serve an ASGI sub-app at an exact path (e.g. /mcp) with zero 307 redirects."""
+
+    def __init__(self, path: str, asgi_app: ASGIApp, methods: list[str]) -> None:
+        self._asgi_app = asgi_app
+        super().__init__(path=path, endpoint=self._noop, methods=methods, include_in_schema=False)
+
+    @staticmethod
+    async def _noop() -> None:
+        return None
+
+    async def handle(self, scope: Scope, receive: Receive, send: Send) -> None:
+        await self._asgi_app(scope, receive, send)
+
+    def matches(self, scope: Scope) -> tuple[Match, Scope]:
+        return super().matches(scope)
+
 
 logger = logging.getLogger(__name__)
 
@@ -35,23 +58,24 @@ async def _order_simulator_loop(stop_event: asyncio.Event, step_seconds: int) ->
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-    """Validate critical settings, start restart-safe order simulator, and clean up on exit."""
+    """Start FastMCP session manager & restart-safe order simulator; clean up on exit."""
     settings = get_settings()
     stop_event = asyncio.Event()
     sim_task: asyncio.Task[None] | None = None
-    if settings.order_sim_enabled:
-        sim_task = asyncio.create_task(
-            _order_simulator_loop(stop_event, settings.order_sim_step_seconds)
-        )
-    try:
-        yield
-    finally:
-        stop_event.set()
-        if sim_task is not None:
-            sim_task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await sim_task
-        await dispose_engine()
+    async with mcp.session_manager.run():
+        if settings.order_sim_enabled:
+            sim_task = asyncio.create_task(
+                _order_simulator_loop(stop_event, settings.order_sim_step_seconds)
+            )
+        try:
+            yield
+        finally:
+            stop_event.set()
+            if sim_task is not None:
+                sim_task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await sim_task
+            await dispose_engine()
 
 
 def create_app() -> FastAPI:
@@ -70,7 +94,15 @@ def create_app() -> FastAPI:
         allow_origins=settings.cors_origin_list,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["Authorization", "Content-Type", "X-Request-ID", "Last-Event-ID"],
+        allow_headers=[
+            "Authorization",
+            "Content-Type",
+            "X-Request-ID",
+            "Last-Event-ID",
+            "Mcp-Session-Id",
+            "MCP-Protocol-Version",
+        ],
+        expose_headers=["Mcp-Session-Id", "X-Request-ID"],
     )
 
     @app.middleware("http")
@@ -104,6 +136,17 @@ def create_app() -> FastAPI:
     app.include_router(profile.router)
     app.include_router(eval_token.router)
     app.include_router(commerce.router)
+
+    @app.get("/health/mcp", tags=["health"])
+    async def mcp_metrics_health() -> dict:
+        """Sanitized MCP tool metrics (counts, error codes, latencies; zero secrets/PII)."""
+        return {"endpoint": "/mcp", "transport": "streamable-http", "tools": mcp_metrics.snapshot()}
+
+    # Mount authenticated official MCP Streamable HTTP server at EXACT `/mcp` (no 307 redirect!)
+    mcp_asgi = build_authenticated_mcp_asgi_app()
+    app.router.routes.append(
+        _ExactPathASGIRoute("/mcp", mcp_asgi, methods=["GET", "POST", "DELETE"])
+    )
 
     return app
 

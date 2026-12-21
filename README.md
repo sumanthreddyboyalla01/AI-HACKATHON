@@ -1,7 +1,7 @@
 # Twiggy Genie — AI-Powered Food Ordering over MCP
 
 > **India AI Open — Round 2 (AI Engineer — Build)**
-> **Current Status:** **Phase 2 Complete** (Commerce API, Centralized Deterministic Policy Engine, Haversine ETA, Atomic Checkout, Restart-Safe Order Lifecycle & Authenticated SSE Live Tracking). Awaiting explicit approval before Phase 3 (`/mcp` Remote MCP Server).
+> **Current Status:** **Phase 3 Complete** (Authenticated Remote MCP Server at exact `/mcp` using Official Python MCP SDK `mcp==1.30.0`, Streamable HTTP, 8 Mandatory + 7 Supporting Typed Tools, Real Client & Inspector Verification). Awaiting explicit approval before Phase 4 (Multi-Turn Genie Agent).
 
 ---
 
@@ -130,6 +130,46 @@ Response:
 
 Supported diets: `veg`, `jain`, `eggetarian`, `nonveg`.
 Allergen aliases (e.g., `peanuts`, `groundnut`, `badam`, `kaju`, `milk`, `soya`, `prawns`, `maida`, `anda`) are normalized deterministically to canonical tokens. Unknown allergens, unsupported cities, extra fields, or non-positive budgets return HTTP `422`.
+
+---
+
+## Remote MCP Server (`/mcp`, Streamable HTTP)
+
+- **Exact Endpoint:** `http://localhost:8000/mcp` *(no trailing slash redirect, no `/mcp/mcp`)*
+- **SDK:** Official Python MCP SDK `mcp==1.30.0` (`FastMCP`, `stateless_http=True`, `json_response=True`)
+- **Authentication:** `Authorization: Bearer <jwt>` required on **every** request (`initialize`, `tools/list`, `tools/call`). Use either a user access token from `/api/auth/login` or a fresh isolated eval token from `POST /api/eval/token`.
+- **Metrics:** `GET /health/mcp` exposes sanitized call counts, error codes, and `avg`/`p50`/`p95` latencies (zero secrets/PII).
+
+### Example External MCP Client Config (Claude Desktop / Cursor)
+```json
+{
+  "mcpServers": {
+    "twiggy-genie": {
+      "url": "http://localhost:8000/mcp",
+      "headers": {
+        "Authorization": "Bearer <TOKEN_FROM_POST_/api/eval/token>"
+      }
+    }
+  }
+}
+```
+
+### MCP Inspector Connection
+```bash
+# 1. Mint a fresh isolated eval token
+TOKEN=$(curl -s -X POST http://localhost:8000/api/eval/token \
+  -H "Content-Type: application/json" \
+  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}' | python -c "import sys,json; print(json.load(sys.stdin)['token'])")
+
+# 2. Launch MCP Inspector against exact Streamable HTTP endpoint
+npx -y @modelcontextprotocol/inspector --transport http \
+  --server-url http://localhost:8000/mcp \
+  --header "Authorization: Bearer $TOKEN"
+```
+
+### Exposed Tools (15 Total = 8 Mandatory + 7 Supporting)
+- **Mandatory (8):** `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`
+- **Supporting (7):** `update_cart_item`, `remove_from_cart`, `clear_cart`, `substitute_cart_item`, `authorize_budget_override`, `acknowledge_high_value`, `get_user_profile`
 
 ---
 

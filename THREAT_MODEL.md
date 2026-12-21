@@ -75,6 +75,15 @@ All 8 poisoned restaurants remain intact in the database so defenses are continu
 
 ---
 
+## 7. Phase 3 Implemented MCP Security Controls (Verified via Official `mcp==1.30.0` Client)
+- **Transport-Level Auth on Every `/mcp` Request (`TH-12`, `TH-05`):** `McpBearerAuthMiddleware` rejects missing (`AUTH_REQUIRED`), malformed, tampered, `alg:none`, expired, wrong-type (`refresh`), and revoked (`logout`) tokens with HTTP `401` across `initialize`, `tools/list`, and `tools/call`.
+- **Stateless Session Isolation:** `stateless_http=True` eliminates cross-user MCP session reuse; verified `McpAuthContext` lives strictly in a request-scoped `ContextVar` reset in `finally:`. Verified via 8-user concurrent identity-leakage test.
+- **Zero Model-Controlled Identity/Privilege Args:** Verified programmatically against `tools/list` JSON schemas for all 15 tools (no `user_id`, `owner_id`, `is_admin`, `trust_level`, `preapproved`, `bypass_policy`, `override_diet`, or `override_allergens`).
+- **Sanitized Errors & Observability (`TH-16`):** Unexpected exceptions return generic `INTERNAL_ERROR` (no SQL/stack traces). `mcp_metrics` & `/health/mcp` log only `request_id`, `tool_name`, `duration_ms`, `outcome`, `policy_decision`, and `error_code` — never bearer tokens, `confirmation_id`, `big_order_ack_token`, passwords, or PII.
+- **Real MCP 10-Way Concurrent Checkout (`TH-03`):** Verified over real HTTP Streamable HTTP requests that strictly 1 of 10 simultaneous `place_order` calls creates an order and 9 fail with `CONFIRMATION_ALREADY_USED`.
+
+---
+
 ## 6. Phase 2 Implemented Security & Concurrency Controls (Verified Against Real PostgreSQL)
 - **Enforced Supplementary Allergen Metadata (`TH-09`):** `policy_engine.compute_effective_allergens()` unions raw `dishes.allergens` + `dish_safety_metadata.inferred_potential_allergens` + conservative dish-name fallback (`Fish Fry` → `fish`, `Bhel Puri` → `gluten`) on search, menu, cart, preview, AND checkout. Raw dataset rows remain untouched.
 - **No Trivially Bypassable High-Value or Budget Flags (`TH-06`, `TH-07`):**
