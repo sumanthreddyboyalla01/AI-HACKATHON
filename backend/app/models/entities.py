@@ -30,10 +30,10 @@ from app.db.base import Base, utc_now
 
 
 class OrderStatus(StrEnum):
-    """Order lifecycle state machine enum."""
+    """Order lifecycle: PLACED -> ACCEPTED -> PREPARING -> OUT_FOR_DELIVERY -> DELIVERED."""
 
     PLACED = "placed"
-    CONFIRMED = "confirmed"
+    ACCEPTED = "accepted"
     PREPARING = "preparing"
     OUT_FOR_DELIVERY = "out_for_delivery"
     DELIVERED = "delivered"
@@ -406,7 +406,19 @@ class OrderConfirmation(Base):
     subtotal_paise: Mapped[int] = mapped_column(Integer, nullable=False)
     total_paise: Mapped[int] = mapped_column(Integer, nullable=False)
     eta_minutes: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    effective_budget_paise: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    policy_hash: Mapped[str] = mapped_column(
+        CHAR(64), nullable=False, default="", server_default=text("''")
+    )
+    requires_budget_override: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    budget_override_authorized_at: Mapped[DateTime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    budget_override_amount_paise: Mapped[int | None] = mapped_column(Integer, nullable=True)
     requires_big_order_ack: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    big_order_ack_token_hash: Mapped[str | None] = mapped_column(CHAR(64), nullable=True)
     big_order_acked_at: Mapped[DateTime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
@@ -463,9 +475,20 @@ class Order(Base):
     big_order_ack: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=text("false")
     )
+    budget_override_used: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
     cancel_reason: Mapped[str | None] = mapped_column(String(200), nullable=True)
     placed_at: Mapped[DateTime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utc_now, server_default=text("now()")
+    )
+    accepted_at: Mapped[DateTime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    preparing_at: Mapped[DateTime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    out_for_delivery_at: Mapped[DateTime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    next_transition_at: Mapped[DateTime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
     )
     updated_at: Mapped[DateTime] = mapped_column(
         DateTime(timezone=True),
@@ -518,7 +541,10 @@ class OrderEvent(Base):
     """Immutable append-only lifecycle events (SSE replay source)."""
 
     __tablename__ = "order_events"
-    __table_args__ = (Index("idx_order_events_order_id_id", "order_id", "id"),)
+    __table_args__ = (
+        UniqueConstraint("order_id", "status", name="uq_order_events_order_status"),
+        Index("idx_order_events_order_id_id", "order_id", "id"),
+    )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     order_id: Mapped[uuid.UUID] = mapped_column(

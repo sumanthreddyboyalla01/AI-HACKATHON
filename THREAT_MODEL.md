@@ -72,3 +72,13 @@ All 8 poisoned restaurants remain intact in the database so defenses are continu
 - **Dataset Safety Preservation (`TH-09`):** Raw `restaurants` (incl. 8 poisoned descriptions) and `dishes` (incl. 882 duplicate names) remain verbatim; supplementary allergen advisories (`Fish Fry` missing `fish`, `Bhel Puri` missing `gluten`) live separately in `dish_safety_metadata`.
 - **Pricing & Replay DB Backstops (`TH-03`, `TH-04`):** `CHECK (subtotal_paise = total_paise)` prevents invented fees/GST; `CHECK (line_total_paise = unit_price_paise * quantity)` prevents line tampering; `UNIQUE (orders.confirmation_id)` prevents replay/duplicate orders at the DB engine level.
 - **HTTP Hardening:** `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Request-ID`, generic 500 error handler suppressing stack traces.
+
+---
+
+## 6. Phase 2 Implemented Security & Concurrency Controls (Verified Against Real PostgreSQL)
+- **Enforced Supplementary Allergen Metadata (`TH-09`):** `policy_engine.compute_effective_allergens()` unions raw `dishes.allergens` + `dish_safety_metadata.inferred_potential_allergens` + conservative dish-name fallback (`Fish Fry` → `fish`, `Bhel Puri` → `gluten`) on search, menu, cart, preview, AND checkout. Raw dataset rows remain untouched.
+- **No Trivially Bypassable High-Value or Budget Flags (`TH-06`, `TH-07`):**
+  - Orders `>₹2,000` (`>200,000` paise) require calling `/api/orders/acknowledge-high-value`, which stores `big_order_acked_at` and SHA-256 hash of a server-minted `hva_...` token verified via `hmac.compare_digest` inside `place_order`.
+  - Over-budget orders require `/api/orders/authorize-budget-override` bound strictly to that single `confirmation_id` and amount; `user_profiles.budget_paise` is **never** silently raised.
+- **Atomic Checkout & Deadlock-Free Lock Order (`TH-03`, `TH-04`):** Consistent 7-table row lock order (`user_profiles → carts → order_confirmations → restaurants → dishes asc → user_addresses → orders`), atomic `consumed_at` update, `cart_hash` + `policy_hash` verification via `hmac.compare_digest`, live price/open/diet/allergen recheck, and `UNIQUE(orders.confirmation_id)` DB backstop. Verified via 10-way concurrent checkout + cart-edit/profile-update/restaurant-closure TOCTOU tests.
+- **Lifecycle & SSE Isolation (`TH-05`):** Legal state-machine transitions (`PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED`, `CANCELLED` strictly pre-`OUT_FOR_DELIVERY`), `UNIQUE(order_id, status)` duplicate-event DB constraint, restart-safe `next_transition_at` + `FOR UPDATE SKIP LOCKED` simulator, owner-only SSE with `Last-Event-ID` replay & heartbeats.

@@ -1,7 +1,7 @@
 # Twiggy Genie — AI-Powered Food Ordering over MCP
 
 > **India AI Open — Round 2 (AI Engineer — Build)**
-> **Current Status:** **Phase 1 Complete** (PostgreSQL 16/18 Data Model, Idempotent Dataset Ingestion, Argon2id/JWT Auth, User Profiles, Addresses, `POST /api/eval/token`). Awaiting explicit approval before Phase 2 (Commerce API).
+> **Current Status:** **Phase 2 Complete** (Commerce API, Centralized Deterministic Policy Engine, Haversine ETA, Atomic Checkout, Restart-Safe Order Lifecycle & Authenticated SSE Live Tracking). Awaiting explicit approval before Phase 3 (`/mcp` Remote MCP Server).
 
 ---
 
@@ -133,7 +133,7 @@ Allergen aliases (e.g., `peanuts`, `groundnut`, `badam`, `kaju`, `milk`, `soya`,
 
 ---
 
-## Phase 1 Endpoints
+## Phase 1 & Phase 2 Endpoints
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
@@ -145,3 +145,17 @@ Allergen aliases (e.g., `peanuts`, `groundnut`, `badam`, `kaju`, `milk`, `soya`,
 | `GET` / `PUT` | `/api/me/profile` | Bearer JWT | Read/update own diet, normalized allergens, city, budget |
 | `GET` / `POST` / `PUT` / `DELETE` | `/api/me/addresses` | Bearer JWT | Owner-scoped delivery address CRUD |
 | `POST` | `/api/eval/token` | Public (rate-limited) | Fresh isolated eval user + Bearer JWT |
+| `GET` / `POST` | `/api/restaurants` (`/search`) | Bearer JWT | Dish-level search, diet/allergen/price/rating/ETA/spice filters, pagination |
+| `GET` | `/api/restaurants/{id}/menu` | Bearer JWT | Full/safe menu preserving IDs + `UNTRUSTED_VENDOR_TEXT` descriptions |
+| `GET` | `/api/cart` | Bearer JWT | View owner cart with live authoritative paise totals & ETA |
+| `POST` | `/api/cart/items` | Bearer JWT | Add validated item, bump version, invalidate open confirmations |
+| `PATCH` / `DELETE` | `/api/cart/items/{dish_id}` | Bearer JWT | Update quantity / remove item (invalidates open confirmations) |
+| `DELETE` | `/api/cart` | Bearer JWT | Clear cart cleanly |
+| `POST` | `/api/cart/substitute` | Bearer JWT | Atomic dish substitution (preserves prior cart on failure) |
+| `POST` | `/api/orders/preview` | Bearer JWT | Mint bound single-use `confirmation_id` (never places order) |
+| `POST` | `/api/orders/authorize-budget-override` | Bearer JWT | One-time explicit budget override (never modifies saved budget) |
+| `POST` | `/api/orders/acknowledge-high-value` | Bearer JWT | Server-validated `>₹2,000` ack minting `big_order_ack_token` |
+| `POST` | `/api/orders` | Bearer JWT | Atomic single-use checkout with full policy/price/lock revalidation |
+| `GET` | `/api/orders`, `/api/orders/{id}` | Bearer JWT | Owner-scoped order history & timeline (`tracking_simulated: true`) |
+| `POST` | `/api/orders/{id}/cancel` | Bearer JWT | Cancel strictly before `out_for_delivery` |
+| `GET` | `/api/orders/{id}/events` | Bearer JWT | Authenticated SSE live tracking (`Last-Event-ID` replay + heartbeat) |

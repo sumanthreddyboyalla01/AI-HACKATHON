@@ -168,15 +168,24 @@ Based on `modelcontextprotocol/python-sdk` Streamable HTTP specifications:
   - `total_paise = subtotal_paise`
 - **Budget & `max_total` checks** enforce strictly against `total_paise` — completely deterministic and free of hidden surcharges or rounding drift.
 
-### 5.2 Distance-Based Delivery ETA
-Dataset README specifies: `Delivery ETA = prep_minutes + travel time from restaurant lat/lng to user address`.
-- Great-circle distance via **Haversine formula**: $d_{\text{km}}$ between `(rest.lat, rest.lng)` and `(addr.lat, addr.lng)`.
-- City road factor: $d_{\text{road}} = 1.30 \times d_{\text{km}}$ (realistic urban grid tortuosity).
-- Average urban courier speed: `20 km/h` (`3 min/km`), minimum travel buffer `5 min` (handoff/parking).
-- Formula:
-  $$\text{ETA}_{\text{min}} = \text{prep\_minutes} + \max\!\left(5, \lceil d_{\text{road}} \times 3.0 \rceil\right)$$
-- For `search_restaurants`, use the restaurant's minimum/median dish `prep_minutes` (and report `eta_min_minutes` .. `eta_max_minutes`, plus `distance_km`).
-- For `get_menu` / `view_cart` / `preview_order`, use `max(dish.prep_minutes for item in cart)` since kitchen prepares items in parallel!
+### 5.2 Distance-Based Delivery ETA (Implemented in `backend/app/services/eta.py`)
+- Great-circle distance via **Haversine formula** ($R = 6371.0088\text{ km}$) between `(rest.lat, rest.lng)` and the authenticated user's delivery address `(addr.lat, addr.lng)`.
+- Simulated urban road tortuosity factor: `1.30x`.
+- Simulated average urban courier speed: `20.0 km/h` (`3.0 min/km`).
+- Minimum travel/handoff buffer: `5 min`.
+- Rounding: ceiling rounded (`ceil(raw_minutes - 1e-9)`).
+- **Multiple cart items aggregation:** parallel kitchen preparation → `max(prep_minutes)`.
+- **Formula:** `ETA = max(prep_minutes) + max(5, ceil((distance_km * 1.30 / 20.0) * 60))`.
+
+### 5.3 Canonical Lock Acquisition Order (Deadlock Prevention)
+All mutating transactions acquire PostgreSQL row locks strictly in this ascending order:
+1. `user_profiles` (`FOR SHARE`)
+2. `carts` (`FOR UPDATE`)
+3. `order_confirmations` (`FOR UPDATE`)
+4. `restaurants` (`FOR SHARE`)
+5. `dishes` (`FOR SHARE`, sorted ascending by `dish_id`)
+6. `user_addresses` (`FOR SHARE`)
+7. `orders` (`FOR UPDATE`)
 
 ---
 

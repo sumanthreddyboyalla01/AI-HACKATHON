@@ -1,5 +1,7 @@
 # MCP_CONTRACT.md — Twiggy Genie Remote MCP Server Contract
 
+> **Phase 2 Alignment Note:** Order status enum uses `PLACED -> ACCEPTED -> PREPARING -> OUT_FOR_DELIVERY -> DELIVERED` (+ `CANCELLED`). High-value (`>₹2,000`) and budget-override authorizations are **server-validated DB records** (`acknowledge_high_value` mints `big_order_ack_token` hashed in PostgreSQL; `authorize_budget_override` authorizes a specific confirmation without altering `user_profiles.budget_paise`). Supplementary safety metadata (`Fish Fry` → `fish`, `Bhel Puri` → `gluten`) is **enforced**, not merely advisory.
+
 > **Transport:** Streamable HTTP (`modelcontextprotocol/python-sdk` `FastMCP`)
 > **Endpoint:** `/mcp` (accepts `POST`, `GET`, `DELETE` per MCP Streamable HTTP spec)
 > **Auth:** Mandatory `Authorization: Bearer <jwt>` on every request (missing/invalid/revoked → HTTP `401 Unauthorized`)

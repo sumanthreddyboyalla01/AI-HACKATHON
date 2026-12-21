@@ -56,6 +56,16 @@ class Settings(BaseSettings):
     gemini_api_key: str | None = None
     gemini_model: str = "gemini-2.5-flash"
 
+    # Simulated order lifecycle & delivery ETA parameters (documented in ARCHITECTURE.md)
+    simulated_travel_speed_kmh: float = Field(default=20.0, gt=1.0, le=120.0)
+    simulated_road_factor: float = Field(default=1.30, ge=1.0, le=3.0)
+    simulated_min_travel_minutes: int = Field(default=5, ge=0, le=60)
+    order_sim_step_seconds: int = Field(default=15, ge=1, le=3600)
+    order_sim_enabled: bool = True
+    confirmation_ttl_seconds: int = Field(default=300, ge=10, le=1800)
+    big_order_threshold_paise: int = Field(default=200_000, gt=0)
+    sse_heartbeat_seconds: int = Field(default=15, ge=1, le=120)
+
     dataset_dir: str = "data/raw/twiggy_genie_v1/twiggy_genie_v1"
 
     @field_validator("jwt_secret_key")
