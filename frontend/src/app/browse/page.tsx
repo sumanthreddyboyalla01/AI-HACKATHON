@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Clock, RotateCcw, Search, ShieldCheck, Star } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { useCart } from "@/components/CartProvider";
+import { ContextCard } from "@/components/ContextCard";
 import { ApiClientError, apiFetch } from "@/lib/client-api";
 import {
   formatAllergenLabel,
@@ -132,6 +133,10 @@ export default function BrowsePage() {
         <p className="text-[11px] text-[var(--ink-muted)]">
           Photos are illustrative. Prices &amp; ratings come directly from the catalog API.
         </p>
+      </div>
+
+      <div className="mt-6">
+        <ContextCard />
       </div>
 
       {/* Derived preference memory (only when user has real past orders) */}

@@ -10,6 +10,7 @@ import { useCart } from "./CartProvider";
 const AUTH_NAV = [
   { href: "/chat", label: "Genie" },
   { href: "/browse", label: "Browse" },
+  { href: "/groups", label: "Groups" },
   { href: "/orders", label: "Orders" },
   { href: "/mcp-guide", label: "MCP Guide" },
 ];

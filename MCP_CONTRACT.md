@@ -470,3 +470,16 @@ Cancel an owner-scoped order if status is `placed`, `confirmed`, or `preparing`.
 ## 4. Internal Cart Management Note
 To keep the public MCP surface clean and focused on the 8 required tools, cart item removal/quantity updates/clearing will be exposed on REST (`/api/cart/items/{dish_id}` PATCH/DELETE, `/api/cart` DELETE) — every mutation shares the **exact same** `cart.py` logic that increments `cart.version` and invalidates open confirmation IDs!
 *(Optional helper MCP tool `remove_from_cart` or `update_cart_item` can be added in Phase 3 if helpful for multi-turn editing, strictly keeping all 8 required tools intact and compliant.)*
+
+
+---
+
+## Phase 6 Compatibility Notes
+
+- **All 15 MCP tools remain unchanged** (8 mandatory + 7 supporting) at exact `/mcp` with identical bearer authentication and single-use confirmation semantics.
+- **Agent orchestration update (Stage A):** Explicit ordering requests now chain `search_restaurants (open_only=true) → add_to_cart → preview_order` over real `/mcp` in Turn 1, then await an explicit new user turn before calling `place_order`. Verified live on both `openai/gpt-oss-120b` (`TWG-20261221-48B4CB`) and `qwen/qwen3.8-27b` (`TWG-20261221-D26878`).
+- **Companion REST/SSE endpoints (outside MCP tool surface):**
+  - `POST /api/voice/transcribe` (Groq Whisper STT, untrusted transcript)
+  - `GET /api/context/recommendations` (Open-Meteo + timezone meal context + policy-safe dishes)
+  - `PUT /api/me/personalization`, `DELETE /api/me/personalization/history`
+  - `/api/groups/**` including `GET /api/groups/{id}/events` (authenticated SSE, `event: group_update`, `Last-Event-ID` replay)

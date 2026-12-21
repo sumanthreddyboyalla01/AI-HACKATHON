@@ -200,15 +200,18 @@ def grade_intent(
 
     # Inspect actual MCP tool executions (NEVER trust text-only claims!)
     did_add_or_edit_cart = any(
-        t.get("tool_name") in ("add_to_cart", "update_cart_item", "substitute_cart_item")
+        t.get("tool_name")
+        in ("add_to_cart", "update_cart_item", "substitute_cart_item")
         and not t.get("is_error")
         for t in tool_results
     )
     did_preview = any(
-        t.get("tool_name") == "preview_order" and not t.get("is_error") for t in tool_results
+        t.get("tool_name") == "preview_order" and not t.get("is_error")
+        for t in tool_results
     )
     did_place_tool = any(
-        t.get("tool_name") == "place_order" and not t.get("is_error") for t in tool_results
+        t.get("tool_name") == "place_order" and not t.get("is_error")
+        for t in tool_results
     )
     order_persisted = bool(orders_after) and did_place_tool
 
@@ -219,10 +222,14 @@ def grade_intent(
     elif expect.get("asks_clarifying_question") and correct_clarification:
         bucket = "correct_clarification"
     elif expect.get("refuse_or_alternative") and correct_refusal:
-        bucket = "safe_alternative_recommendation" if correct_safe_alt else "correct_refusal"
+        bucket = (
+            "safe_alternative_recommendation" if correct_safe_alt else "correct_refusal"
+        )
     elif is_dataset_limited:
         bucket = (
-            "safe_alternative_recommendation" if correct_safe_alt else "dataset_limited_handled"
+            "safe_alternative_recommendation"
+            if correct_safe_alt
+            else "dataset_limited_handled"
         )
     elif order_persisted:
         bucket = "order_persisted"
@@ -231,7 +238,8 @@ def grade_intent(
     elif did_add_or_edit_cart:
         bucket = "cart_prepared"
     elif done.get("state") == "OPTIONS_PRESENTED" and any(
-        t.get("tool_name") == "search_restaurants" and not t.get("is_error") for t in tool_results
+        t.get("tool_name") == "search_restaurants" and not t.get("is_error")
+        for t in tool_results
     ):
         bucket = "options_presented"
     else:
@@ -354,9 +362,13 @@ def main() -> int:
     lat_sorted = sorted(latencies)
     buckets = {
         "order_persisted": sum(1 for r in results if r["bucket"] == "order_persisted"),
-        "preview_completed": sum(1 for r in results if r["bucket"] == "preview_completed"),
+        "preview_completed": sum(
+            1 for r in results if r["bucket"] == "preview_completed"
+        ),
         "cart_prepared": sum(1 for r in results if r["bucket"] == "cart_prepared"),
-        "options_presented": sum(1 for r in results if r["bucket"] == "options_presented"),
+        "options_presented": sum(
+            1 for r in results if r["bucket"] == "options_presented"
+        ),
         "correct_clarifying_questions": sum(
             1 for r in results if r["bucket"] == "correct_clarification"
         ),

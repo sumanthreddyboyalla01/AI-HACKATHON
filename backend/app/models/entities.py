@@ -110,6 +110,12 @@ class UserProfile(Base):
     )
     city: Mapped[str] = mapped_column(String(64), nullable=False)
     budget_paise: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    timezone: Mapped[str] = mapped_column(
+        String(64), nullable=False, default="Asia/Kolkata", server_default="Asia/Kolkata"
+    )
+    personalization_enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=text("true")
+    )
     updated_at: Mapped[DateTime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
@@ -747,6 +753,181 @@ class AgentUsageRecord(Base):
     )
     latency_ms: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     status: Mapped[str] = mapped_column(String(24), nullable=False)
+    created_at: Mapped[DateTime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utc_now, server_default=text("now()")
+    )
+
+
+# ---------------------------------------------------------------------------
+# 5. Collaborative Group Ordering (Phase 6 Stage D)
+# ---------------------------------------------------------------------------
+class GroupSessionStatus(StrEnum):
+    OPEN = "open"
+    LOCKED = "locked"
+    CHECKED_OUT = "checked_out"
+    CLOSED = "closed"
+
+
+class GroupRole(StrEnum):
+    HOST = "host"
+    PARTICIPANT = "participant"
+
+
+GROUP_STATUS_ENUM = Enum(
+    GroupSessionStatus,
+    name="group_session_status",
+    values_callable=lambda enum_cls: [e.value for e in enum_cls],
+)
+
+GROUP_ROLE_ENUM = Enum(
+    GroupRole,
+    name="group_role",
+    values_callable=lambda enum_cls: [e.value for e in enum_cls],
+)
+
+
+class GroupSession(Base):
+    """Host-owned collaborative ordering session with hashed expiring invite tokens."""
+
+    __tablename__ = "group_sessions"
+    __table_args__ = (
+        CheckConstraint("budget_paise IS NULL OR budget_paise > 0", name="ck_group_budget_pos"),
+        CheckConstraint("version >= 1", name="ck_group_version_pos"),
+        Index("idx_group_sessions_host", "host_user_id", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    host_user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    title: Mapped[str] = mapped_column(String(120), nullable=False)
+    city: Mapped[str] = mapped_column(String(64), nullable=False)
+    restaurant_id: Mapped[str | None] = mapped_column(
+        String(16), ForeignKey("restaurants.id", ondelete="RESTRICT"), nullable=True
+    )
+    invite_token_hash: Mapped[str | None] = mapped_column(CHAR(64), nullable=True, unique=True)
+    invite_expires_at: Mapped[DateTime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    invite_revoked_at: Mapped[DateTime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    budget_paise: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    status: Mapped[GroupSessionStatus] = mapped_column(
+        GROUP_STATUS_ENUM, nullable=False, default=GroupSessionStatus.OPEN, server_default="open"
+    )
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+    active_confirmation_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("order_confirmations.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    last_order_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("orders.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[DateTime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utc_now, server_default=text("now()")
+    )
+    updated_at: Mapped[DateTime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=utc_now,
+        onupdate=utc_now,
+        server_default=text("now()"),
+    )
+
+    participants: Mapped[list["GroupParticipant"]] = relationship(
+        back_populates="group", cascade="all, delete-orphan"
+    )
+    items: Mapped[list["GroupCartItem"]] = relationship(
+        back_populates="group", cascade="all, delete-orphan"
+    )
+
+
+class GroupParticipant(Base):
+    """Scoped participant identity (never grants access to host account, addresses, or orders)."""
+
+    __tablename__ = "group_participants"
+    __table_args__ = (
+        UniqueConstraint("group_id", "user_id", name="uq_group_participant_user"),
+        Index("idx_group_participants_group", "group_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    group_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("group_sessions.id", ondelete="CASCADE"), nullable=False
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    display_name: Mapped[str] = mapped_column(String(80), nullable=False)
+    role: Mapped[GroupRole] = mapped_column(
+        GROUP_ROLE_ENUM,
+        nullable=False,
+        default=GroupRole.PARTICIPANT,
+        server_default="participant",
+    )
+    diet: Mapped[DietType] = mapped_column(
+        DIET_ENUM, nullable=False, default=DietType.VEG, server_default="veg"
+    )
+    allergens: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), nullable=False, default=list, server_default=text("'{}'::text[]")
+    )
+    joined_at: Mapped[DateTime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utc_now, server_default=text("now()")
+    )
+    removed_at: Mapped[DateTime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    group: Mapped[GroupSession] = relationship(back_populates="participants")
+
+
+class GroupCartItem(Base):
+    """Per-participant contribution inside a collaborative group session."""
+
+    __tablename__ = "group_cart_items"
+    __table_args__ = (
+        UniqueConstraint("group_id", "participant_id", "dish_id", name="uq_group_item_part_dish"),
+        CheckConstraint("quantity BETWEEN 1 AND 50", name="ck_group_item_qty_bounds"),
+        Index("idx_group_cart_items_group", "group_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    group_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("group_sessions.id", ondelete="CASCADE"), nullable=False
+    )
+    participant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("group_participants.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    dish_id: Mapped[str] = mapped_column(
+        String(16), ForeignKey("dishes.id", ondelete="RESTRICT"), nullable=False
+    )
+    quantity: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    updated_at: Mapped[DateTime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=utc_now,
+        onupdate=utc_now,
+        server_default=text("now()"),
+    )
+
+    group: Mapped[GroupSession] = relationship(back_populates="items")
+
+
+class GroupEvent(Base):
+    """Persisted collaborative session events powering real SSE Last-Event-ID replay."""
+
+    __tablename__ = "group_events"
+    __table_args__ = (Index("idx_group_events_group_id", "group_id", "id"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    group_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("group_sessions.id", ondelete="CASCADE"), nullable=False
+    )
+    event_type: Mapped[str] = mapped_column(String(48), nullable=False)
+    message: Mapped[str] = mapped_column(String(300), nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
     created_at: Mapped[DateTime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utc_now, server_default=text("now()")
     )

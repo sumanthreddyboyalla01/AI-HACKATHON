@@ -220,3 +220,18 @@ npm run start   # http://localhost:3000
 ```
 
 See [`PHASE5_IMPLEMENTATION_REPORT.md`](PHASE5_IMPLEMENTATION_REPORT.md) for verification gates (`74/74` backend pytest, `6/6` frontend `node:test`, `2/2` Playwright E2E, screenshots, and eval integrity audit).
+
+
+---
+
+## Phase 6 Bonus Features & Stage A Agent Remediation
+
+See [`PHASE6_AGENT_REMEDIATION_REPORT.md`](PHASE6_AGENT_REMEDIATION_REPORT.md) and [`PHASE6_IMPLEMENTATION_REPORT.md`](PHASE6_IMPLEMENTATION_REPORT.md) for complete evidence, live transcripts, and screenshots.
+
+- **Stage A Agent Remediation:** `classify_request_mode` separates `browse` vs `order` requests so explicit ordering requests chain `search_restaurants → add_to_cart → preview_order` in Turn 1 without auto-placing (`openai/gpt-oss-120b`: `TWG-20261221-48B4CB`, `qwen/qwen3.8-27b`: `TWG-20261221-D26878`).
+- **Voice Ordering (`/api/voice/transcribe`):** Real Groq Whisper (`whisper-large-v3-turbo`) in-memory transcription (5 MB / 60s max, MIME allowlist, zero disk persistence, editable untrusted transcript) + browser `speechSynthesis` TTS controls (Listen / Pause / Resume / Stop / Auto-speak).
+- **Advanced Hinglish Ordering:** Expanded deterministic Hinglish constraint extraction & negation/approval guards.
+- **Collaborative Group Ordering (`/groups`, `/api/groups/**`):** PostgreSQL-backed `group_sessions`, `group_participants`, `group_cart_items`, `group_events` with SHA-256 hashed expiring/revocable invites, real-time SSE (`event: group_update`, `Last-Event-ID`), combined host+participant safety checks, host-only checkout/budget/revoke controls, and single-use confirmation binding.
+- **Live Weather & Time Context (`/api/context/recommendations`):** Open-Meteo API using coarse city centroids (10m TTL cache, 5s timeout, honest unavailable fallback) + `ZoneInfo` meal slots & overnight opening-hours parsing (`is_open=False` always blocks).
+- **Enhanced Preference Memory (`/api/me/personalization`, `/api/me/personalization/history`):** Real order-derived cuisines, spending range, preferred spice level, timezone selector, opt-out toggle, and conversation-memory reset.
+- **Test baseline:** **81/81** backend pytest tests, **6/6** frontend `node --test`, **4/4** Playwright E2E scenarios (including 3-context live group ordering), `pip-audit` clean.

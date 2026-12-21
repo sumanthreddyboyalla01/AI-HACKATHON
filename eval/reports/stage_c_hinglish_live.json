@@ -1,0 +1,45 @@
+{
+  "model": "openai/gpt-oss-20b",
+  "conversation_id": "d63f702c-e814-473b-a433-a23a025b7cdb",
+  "transcript": [
+    {
+      "user": "Bhai kuch spicy veg chahiye 300 ke andar, peanuts bilkul nahi chahiye. Order ready kar do.",
+      "http_status": 200,
+      "elapsed_ms": 21380,
+      "tools": [],
+      "state": "ERROR",
+      "errors": [
+        {
+          "code": "PROVIDER_UNAVAILABLE",
+          "message": "No live LLM provider is currently available. Configure GROQ_API_KEY (default) or GEMINI_API_KEY (fallback).",
+          "details": {
+            "provider_errors": [
+              "groq: Groq returned HTTP 429.",
+              "gemini: API key not configured"
+            ]
+          }
+        }
+      ],
+      "reply": ""
+    },
+    {
+      "user": "Abhi order mat karna.",
+      "http_status": 200,
+      "elapsed_ms": 18702,
+      "tools": [],
+      "state": "OPTIONS_PRESENTED",
+      "errors": [],
+      "reply": "Here are some spicy\u2011veg options in Bengaluru that fit your constraints (\u2264\u202f\u20b9300, no peanuts, spice\u202f\u2265\u202f3, veg only):\n\n| # | Dish | Restaurant | Price | Spice | ETA (min) |\n|---|------|------------|-------|-------|-----------|\n| 1 | Mysore\u202fMasala\u202fDosa (Regular) | Sweet Corner\u202f85 | \u20b9272 | 4 | 22 |\n| 2 | ..."
+    },
+    {
+      "user": "Haan, ab order kar do.",
+      "http_status": 200,
+      "elapsed_ms": 11505,
+      "tools": [],
+      "state": "OPTIONS_PRESENTED",
+      "errors": [],
+      "reply": "How else can I help with your order?"
+    }
+  ],
+  "persisted_orders": []
+}

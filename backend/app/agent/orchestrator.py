@@ -22,6 +22,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.constraints import (
+    classify_request_mode,
     detect_language_hint,
     extract_turn_constraints,
     merge_constraints,
@@ -598,6 +599,7 @@ async def run_chat_turn_stream(
                 f"{approval_class.value} — DO NOT place the order or claim it was placed."
             )
 
+    request_mode = classify_request_mode(user_message)
     trusted_ctx = build_trusted_context_block(
         profile_summary=profile_summary,
         constraints=conv.constraints_json,
@@ -605,6 +607,7 @@ async def run_chat_turn_stream(
         pending_approval_public=_public_pending_approval(pending),
         derived_preferences=derived_prefs,
         approval_status_hint=approval_hint,
+        request_mode=request_mode,
     )
     llm_messages: list[LLMMessage] = [
         LLMMessage(role="system", content=GENIE_SYSTEM_PROMPT),

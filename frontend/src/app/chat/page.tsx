@@ -15,8 +15,10 @@ import {
 import { useAuth } from "@/components/AuthProvider";
 import { useCart } from "@/components/CartProvider";
 import { CartPanel } from "@/components/CartPanel";
+import { ContextCard } from "@/components/ContextCard";
 import { SafeMessageText } from "@/components/SafeMessageText";
 import { ToolTraceTimeline } from "@/components/ToolTraceTimeline";
+import { SpeechOutputButton, VoiceRecordButton } from "@/components/VoiceControls";
 import { ApiClientError, apiFetch, buildJsonHeaders, parseErrorResponse } from "@/lib/client-api";
 import {
   formatAllergenLabel,
@@ -63,6 +65,8 @@ export default function ChatPage() {
   } | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [cartDrawerOpen, setCartDrawerOpen] = useState(false);
+  const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
+  const [autoSpeak, setAutoSpeak] = useState(false);
 
   const abortRef = useRef<AbortController | null>(null);
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
@@ -365,6 +369,18 @@ export default function ChatPage() {
             >
               Edit
             </Link>
+            <button
+              type="button"
+              aria-pressed={autoSpeak}
+              onClick={() => setAutoSpeak((v) => !v)}
+              className={`rounded border px-2 py-0.5 text-[11px] transition-colors ${
+                autoSpeak
+                  ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                  : "border-[var(--border)] text-[var(--ink-muted)] hover:text-[var(--ink)]"
+              }`}
+            >
+              Auto-speak: {autoSpeak ? "On" : "Off"}
+            </button>
           </div>
 
           <div className="flex items-center gap-2">
@@ -390,6 +406,7 @@ export default function ChatPage() {
         {/* Message Stream */}
         <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-6">
           <div className="mx-auto max-w-2xl space-y-6">
+            <ContextCard compact onQuickPrompt={(prompt) => setInput(prompt)} />
             {messages.length === 0 ? (
               <div className="animate-enter py-8 sm:py-14">
                 <p className="font-mono text-xs uppercase tracking-[0.18em] text-[var(--accent)]">
@@ -416,7 +433,7 @@ export default function ChatPage() {
                 </div>
               </div>
             ) : (
-              messages.map((msg) => (
+              messages.map((msg, idx) => (
                 <div
                   key={msg.id}
                   className={
@@ -435,6 +452,10 @@ export default function ChatPage() {
                         </span>
                       </div>
                       <SafeMessageText text={msg.content} />
+                      <SpeechOutputButton
+                        text={msg.content}
+                        autoPlay={autoSpeak && idx === messages.length - 1 && !streaming}
+                      />
                       {msg.safetyNotes && msg.safetyNotes.length > 0 && (
                         <div className="mt-3 space-y-1">
                           {msg.safetyNotes.map((n, idx) => (
@@ -518,13 +539,42 @@ export default function ChatPage() {
 
         {/* Composer */}
         <div className="border-t border-[var(--border)] bg-[var(--surface)] px-4 py-3 sm:px-6">
+          {voiceNotice && (
+            <div
+              role="status"
+              className="mx-auto mb-2 flex max-w-2xl items-center justify-between gap-2 rounded-md border border-[var(--accent)]/30 bg-[var(--accent-soft)] px-3 py-1.5 text-xs text-[var(--ink)]"
+            >
+              <span>{voiceNotice}</span>
+              <button
+                type="button"
+                aria-label="Dismiss voice notice"
+                onClick={() => setVoiceNotice(null)}
+                className="text-[var(--ink-muted)] hover:text-[var(--ink)]"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
           <form
             onSubmit={(e) => {
               e.preventDefault();
+              setVoiceNotice(null);
               void sendMessage(input);
             }}
             className="mx-auto flex max-w-2xl items-end gap-2"
           >
+            <VoiceRecordButton
+              disabled={streaming}
+              onTranscript={(transcript, notice) => {
+                setInput((prev) => (prev.trim() ? `${prev.trim()} ${transcript}` : transcript));
+                setStreamError(null);
+                setVoiceNotice(
+                  notice ||
+                    "Transcript inserted below — review and edit before sending. Voice never auto-places orders.",
+                );
+              }}
+              onError={(msg) => setStreamError(msg)}
+            />
             <label htmlFor="chat-composer" className="sr-only">
               Ask Genie what to order
             </label>

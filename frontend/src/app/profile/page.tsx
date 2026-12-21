@@ -32,6 +32,9 @@ export default function ProfilePage() {
 
   const [addresses, setAddresses] = useState<UserAddress[]>([]);
   const [prefs, setPrefs] = useState<DerivedPreferences | null>(null);
+  const [tzValue, setTzValue] = useState("Asia/Kolkata");
+  const [persEnabled, setPersEnabled] = useState(true);
+  const [persBusy, setPersBusy] = useState(false);
 
   // Add address form
   const [addrLabel, setAddrLabel] = useState("Home");
@@ -49,6 +52,10 @@ export default function ProfilePage() {
     setCity(profile.city);
     setBudget(profile.budget_inr != null ? String(profile.budget_inr) : "");
     setAddrCity(profile.city);
+    if (profile.timezone) setTzValue(profile.timezone);
+    if (typeof profile.personalization_enabled === "boolean") {
+      setPersEnabled(profile.personalization_enabled);
+    }
   }, [profile]);
 
   const loadAux = useCallback(async () => {
@@ -374,33 +381,138 @@ export default function ProfilePage() {
         </form>
       </section>
 
-      {/* Real Order-Derived Preference Memory */}
-      {prefs && (
-        <section className="mt-8 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-6">
-          <h2 className="font-display text-xl font-medium">Derived order memory</h2>
-          {prefs.order_count === 0 ? (
-            <p className="mt-2 text-sm text-[var(--ink-secondary)]">
-              No completed orders yet. Preference memory is derived strictly from your authorized
-              order history — never invented.
-            </p>
-          ) : (
-            <div className="mt-3 space-y-2 text-sm text-[var(--ink-secondary)]">
-              <p>
-                Authorized orders: <strong className="text-[var(--ink)]">{prefs.order_count}</strong>
-                {prefs.avg_order_paise != null && (
-                  <> · Average total: {formatInrFromPaise(prefs.avg_order_paise)}</>
-                )}
-              </p>
-              {prefs.top_dishes.length > 0 && (
-                <p>
-                  Frequent dishes:{" "}
-                  {prefs.top_dishes.map((d) => `${d.name} (${d.count}×)`).join(", ")}
-                </p>
+      {/* Real Order-Derived Preference Memory & Controls */}
+      <section className="mt-8 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-display text-xl font-medium">Personalization &amp; order memory</h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Timezone"
+              value={tzValue}
+              onChange={(e) => setTzValue(e.target.value)}
+              className="rounded-md border border-[var(--border-strong)] bg-[var(--bg)] px-2.5 py-1.5 text-xs"
+            >
+              <option value="Asia/Kolkata">Asia/Kolkata (IST)</option>
+              <option value="UTC">UTC</option>
+              <option value="Asia/Dubai">Asia/Dubai</option>
+              <option value="Europe/London">Europe/London</option>
+              <option value="America/New_York">America/New_York</option>
+            </select>
+            <button
+              type="button"
+              disabled={persBusy}
+              onClick={async () => {
+                setPersBusy(true);
+                setError(null);
+                try {
+                  const next = !persEnabled;
+                  const res = await apiFetch<{
+                    personalization_enabled: boolean;
+                    timezone: string;
+                  }>("/api/bff/me/personalization", {
+                    method: "PUT",
+                    body: JSON.stringify({
+                      personalization_enabled: next,
+                      timezone: tzValue,
+                    }),
+                  });
+                  setPersEnabled(res.personalization_enabled);
+                  setTzValue(res.timezone);
+                  await loadAux();
+                  setSavedMsg(
+                    res.personalization_enabled
+                      ? "Personalization enabled."
+                      : "Personalization disabled. Derived suggestions are now hidden.",
+                  );
+                } catch (err) {
+                  setError(
+                    err instanceof Error ? err.message : "Could not update personalization.",
+                  );
+                } finally {
+                  setPersBusy(false);
+                }
+              }}
+              className={`rounded-md border px-3 py-1.5 text-xs font-medium ${
+                persEnabled
+                  ? "border-[var(--safe)]/40 bg-[var(--safe-soft)] text-[var(--safe)]"
+                  : "border-[var(--border-strong)] bg-[var(--bg)] text-[var(--ink-secondary)]"
+              }`}
+            >
+              Memory: {persEnabled ? "Enabled" : "Off"}
+            </button>
+            <button
+              type="button"
+              disabled={persBusy}
+              onClick={async () => {
+                setPersBusy(true);
+                setError(null);
+                try {
+                  const res = await apiFetch<{
+                    cleared_conversations: number;
+                    personalization_enabled: boolean;
+                  }>("/api/bff/me/personalization/history", { method: "DELETE" });
+                  setPersEnabled(res.personalization_enabled);
+                  await loadAux();
+                  setSavedMsg(
+                    `Cleared ${res.cleared_conversations} conversation(s) and paused preference memory.`,
+                  );
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : "Could not clear history.");
+                } finally {
+                  setPersBusy(false);
+                }
+              }}
+              className="rounded-md border border-[var(--danger)]/40 px-3 py-1.5 text-xs font-medium text-[var(--danger)] hover:bg-[var(--danger-soft)]"
+            >
+              Clear memory
+            </button>
+          </div>
+        </div>
+        {!prefs || !persEnabled ? (
+          <p className="mt-3 text-sm text-[var(--ink-secondary)]">
+            Preference memory is paused. Turn it back on to see order-derived suggestions (orders
+            themselves stay safely in your order history).
+          </p>
+        ) : prefs.order_count === 0 ? (
+          <p className="mt-3 text-sm text-[var(--ink-secondary)]">
+            No completed orders yet. Preference memory is derived strictly from your authorized
+            order history — never invented.
+          </p>
+        ) : (
+          <div className="mt-3 space-y-2 text-sm text-[var(--ink-secondary)]">
+            <p>
+              Authorized orders: <strong className="text-[var(--ink)]">{prefs.order_count}</strong>
+              {prefs.avg_order_paise != null && (
+                <> · Avg {formatInrFromPaise(prefs.avg_order_paise)}</>
               )}
-            </div>
-          )}
-        </section>
-      )}
+              {prefs.min_order_paise != null && prefs.max_order_paise != null && (
+                <>
+                  {" "}
+                  · Range {formatInrFromPaise(prefs.min_order_paise)}–
+                  {formatInrFromPaise(prefs.max_order_paise)}
+                </>
+              )}
+              {prefs.preferred_spice_level != null && (
+                <> · Typical spice {prefs.preferred_spice_level}/5</>
+              )}
+            </p>
+            {prefs.preferred_cuisines && prefs.preferred_cuisines.length > 0 && (
+              <p>
+                Preferred cuisines:{" "}
+                {prefs.preferred_cuisines
+                  .map((c) => `${c.cuisine} (${c.order_count})`)
+                  .join(", ")}
+              </p>
+            )}
+            {prefs.top_dishes.length > 0 && (
+              <p>
+                Frequent dishes:{" "}
+                {prefs.top_dishes.map((d) => `${d.name} (${d.count}×)`).join(", ")}
+              </p>
+            )}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

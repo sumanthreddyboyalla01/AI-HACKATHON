@@ -13,7 +13,7 @@ from fastapi.responses import JSONResponse
 from starlette.routing import Match, Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from app.api import auth, chat, commerce, eval_token, health, profile
+from app.api import auth, chat, commerce, context, eval_token, groups, health, profile, voice
 from app.core.config import get_settings
 from app.core.errors import CommerceError
 from app.db.session import dispose_engine, get_session_factory
@@ -137,6 +137,9 @@ def create_app() -> FastAPI:
     app.include_router(eval_token.router)
     app.include_router(commerce.router)
     app.include_router(chat.router)
+    app.include_router(voice.router)
+    app.include_router(groups.router)
+    app.include_router(context.router)
 
     @app.get("/health/mcp", tags=["health"])
     async def mcp_metrics_health() -> dict:

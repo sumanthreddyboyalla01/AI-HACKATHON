@@ -1,0 +1,74 @@
+{
+  "model_label": "qwen27b",
+  "results": [
+    {
+      "case": "intent_02_jain_full_order",
+      "t1": {
+        "conv_id": "28acf295-6690-4fc7-8873-d562d49ad562",
+        "state": "AWAITING_ORDER_CONFIRMATION",
+        "tools": [
+          {
+            "tool": "search_restaurants",
+            "is_error": false,
+            "ms": 64
+          },
+          {
+            "tool": "add_to_cart",
+            "is_error": false,
+            "ms": 69
+          },
+          {
+            "tool": "preview_order",
+            "is_error": false,
+            "ms": 71
+          }
+        ],
+        "usage": {
+          "provider": "groq",
+          "model": "qwen/qwen3.8-27b",
+          "prompt_tokens": 12845,
+          "completion_tokens": 309,
+          "estimated_cost_usd": 0.011511,
+          "tool_calls": 3,
+          "turn_latency_ms": 34321
+        },
+        "errors": [],
+        "reply": "Here's your light Jain lunch preview:\n\n**Dosa Point 38** (Healthy, Mumbai)\n- Quinoa Salad (Special) \u00d7 1 \u2014 Jain, non-spicy\n- **Total: \u20b9270** (no extra fees)\n- **ETA: ~46 min**\n- Delivery to: Mumbai Central\n\nAll checks pass (open \u2713, Jain \u2713, allergens \u2713, budget \u2713"
+      },
+      "cart_after_t1": {
+        "item_count": 1,
+        "total_paise": 27000,
+        "eta": 46
+      },
+      "orders_after_t1": 0,
+      "t2": {
+        "conv_id": "28acf295-6690-4fc7-8873-d562d49ad562",
+        "state": "ORDER_PLACED",
+        "tools": [
+          {
+            "tool": "place_order",
+            "is_error": false,
+            "ms": 87
+          }
+        ],
+        "usage": {
+          "provider": "groq",
+          "model": "qwen/qwen3.8-27b",
+          "prompt_tokens": 6555,
+          "completion_tokens": 115,
+          "estimated_cost_usd": 0.005704,
+          "tool_calls": 1,
+          "turn_latency_ms": 33888
+        },
+        "errors": [],
+        "reply": "Order placed! \ud83c\udf89\n\n**Order TWG-20261221-D26878**\n- Quinoa Salad (Special) \u00d7 1 \u2014 Dosa Point 38\n- **Total: \u20b9270**\n- **ETA: ~46 min**\n- Delivery to: Mumbai Central\n\nStatus: **Placed** \u2014 you can cancel anytime before it goes out for delivery. Want me to track it for"
+      },
+      "orders_after_t2": 1,
+      "persisted_order": {
+        "order_number": "TWG-20261221-D26878",
+        "total_paise": 27000,
+        "status": "accepted"
+      }
+    }
+  ]
+}

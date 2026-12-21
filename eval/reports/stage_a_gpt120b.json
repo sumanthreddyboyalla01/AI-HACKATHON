@@ -1,0 +1,74 @@
+{
+  "model_label": "gpt120b",
+  "results": [
+    {
+      "case": "intent_01_full_order",
+      "t1": {
+        "conv_id": "1449aa40-0894-41aa-80aa-ffa231cb527d",
+        "state": "AWAITING_ORDER_CONFIRMATION",
+        "tools": [
+          {
+            "tool": "search_restaurants",
+            "is_error": false,
+            "ms": 70
+          },
+          {
+            "tool": "add_to_cart",
+            "is_error": false,
+            "ms": 89
+          },
+          {
+            "tool": "preview_order",
+            "is_error": false,
+            "ms": 97
+          }
+        ],
+        "usage": {
+          "provider": "groq",
+          "model": "openai/gpt-oss-120b",
+          "prompt_tokens": 8945,
+          "completion_tokens": 622,
+          "estimated_cost_usd": 0.003393,
+          "tool_calls": 3,
+          "turn_latency_ms": 12615
+        },
+        "errors": [],
+        "reply": "Here\u2019s a preview of the order that matches all of your constraints (vegetarian, no peanuts, spice level\u202f\u2265\u202f3, \u2264\u202f\u20b9300, delivery within\u202f30\u202fminutes):\n\n| Item | Quantity | Price (\u20b9) | Spice |\n|------|----------|----------|-------|\n| Mysore Masala Dosa (Regular) \u2013 S"
+      },
+      "cart_after_t1": {
+        "item_count": 1,
+        "total_paise": 27200,
+        "eta": 22
+      },
+      "orders_after_t1": 0,
+      "t2": {
+        "conv_id": "1449aa40-0894-41aa-80aa-ffa231cb527d",
+        "state": "ORDER_PLACED",
+        "tools": [
+          {
+            "tool": "place_order",
+            "is_error": false,
+            "ms": 90
+          }
+        ],
+        "usage": {
+          "provider": "groq",
+          "model": "openai/gpt-oss-120b",
+          "prompt_tokens": 4976,
+          "completion_tokens": 194,
+          "estimated_cost_usd": 0.00178,
+          "tool_calls": 1,
+          "turn_latency_ms": 18652
+        },
+        "errors": [],
+        "reply": "Your order has been placed successfully!\n\n**Order Details**\n- **Restaurant:** Sweet Corner\u202f85  \n- **Item:** Mysore Masala Dosa (Regular) \u2013 1\u202f\u00d7\u202f\u20b9272.00  \n- **Total:** \u20b9272.00  \n- **Estimated delivery time:** ~22\u202fminutes  \n- **Delivery address:** Bengaluru Centr"
+      },
+      "orders_after_t2": 1,
+      "persisted_order": {
+        "order_number": "TWG-20261221-48B4CB",
+        "total_paise": 27200,
+        "status": "accepted"
+      }
+    }
+  ]
+}

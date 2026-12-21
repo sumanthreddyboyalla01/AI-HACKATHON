@@ -99,3 +99,16 @@ All 8 poisoned restaurants remain intact in the database so defenses are continu
   - Over-budget orders require `/api/orders/authorize-budget-override` bound strictly to that single `confirmation_id` and amount; `user_profiles.budget_paise` is **never** silently raised.
 - **Atomic Checkout & Deadlock-Free Lock Order (`TH-03`, `TH-04`):** Consistent 7-table row lock order (`user_profiles → carts → order_confirmations → restaurants → dishes asc → user_addresses → orders`), atomic `consumed_at` update, `cart_hash` + `policy_hash` verification via `hmac.compare_digest`, live price/open/diet/allergen recheck, and `UNIQUE(orders.confirmation_id)` DB backstop. Verified via 10-way concurrent checkout + cart-edit/profile-update/restaurant-closure TOCTOU tests.
 - **Lifecycle & SSE Isolation (`TH-05`):** Legal state-machine transitions (`PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED`, `CANCELLED` strictly pre-`OUT_FOR_DELIVERY`), `UNIQUE(order_id, status)` duplicate-event DB constraint, restart-safe `next_transition_at` + `FOR UPDATE SKIP LOCKED` simulator, owner-only SSE with `Last-Event-ID` replay & heartbeats.
+
+
+---
+
+## Phase 6 Threat Model Additions
+
+| Surface | Threat | Mitigation & Verification |
+|---|---|---|
+| Voice input (`/api/voice/transcribe`) | Background speech / audio injection triggering checkout; malicious upload; audio retention | `untrusted_transcript: true`; editable in composer before send; never auto-sends or auto-orders; MIME allowlist, `5 MB` / `60s` limits, rate-limited, zero disk persistence (`tests/test_phase6_bonus.py`). |
+| Group invite links | Token theft, brute-force guessing, reuse after revocation/expiry | 32-byte CSPRNG `grp_` token stored strictly as SHA-256 hash (`invite_token_hash`); shown once on create/rotate; revocation & expiry return `410` (`tests/test_phase6_bonus.py`). |
+| Group RBAC & privacy | Participant reading host address/orders, raising budget, deleting peers' items, stealing checkout | Strict role checks (`403`), shared projection omits `host_user_id`/`address`/`last_order_id`, combined host+participant diet/allergen checks, `active_confirmation_id` binding + `LOCKED` gate before `place_order`, concurrent checkout yields single `201`. |
+| External weather API (Open-Meteo) | Exact GPS leakage, provider outage, fabricated weather | Coarse city centroids only, 5s timeout, 10m TTL cache, honest `available: false` fallback with zero invented temperatures. |
+| Frontend nested `postcss@8.4.31` | `GHSA-qx2v-qp2m-jg93`, `GHSA-6g55-p6wh-862q`, `GHSA-fxqj-rqcc-2cmp`, `GHSA-r28c-9q8g-f849` | Located exclusively in `next@15.5.31`'s nested build-time CSS compiler (`@tailwindcss/postcss` and `vite` already use patched `postcss@8.5.35`). Runtime user input never enters Next.js's CSS compiler. Fix requires SemVer-major `next@16.5.3` upgrade (tracked limitation). |

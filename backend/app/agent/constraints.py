@@ -10,7 +10,19 @@ from app.core.policies import ALLERGEN_ALIASES
 
 _HINGLISH_MARKERS = re.compile(
     r"\b(chahiye|karo|kar do|hata do|nahi|mat|haan|theek|bhai|kuch|andar|teekha|kam|sasta|do|mera|"
-    r"bina|pyaaz|lahsun|mangwa|aur)\b",
+    r"bina|pyaaz|lahsun|mangwa|aur|plate|jagah|lagao|bilkul|thoda|rakhna|karna|dikhao|mein)\b",
+    re.I,
+)
+
+_BROWSE_ONLY_PATTERNS = re.compile(
+    r"\b(what (?:options|dishes|restaurants)|show me|list|browse|recommend|suggest|dikhao|"
+    r"kya milega|kya hai|options batao|compare)\b",
+    re.I,
+)
+
+_EXPLICIT_ORDER_PATTERNS = re.compile(
+    r"\b(order|get me|i want|i'?d like|please|for two|for \d+|mangwa|lagao|de do|"
+    r"chahiye|add to cart|preview|checkout|kar do|plate)\b",
     re.I,
 )
 
@@ -51,6 +63,18 @@ def detect_language_hint(text: str) -> str:
     return "hinglish" if _HINGLISH_MARKERS.search(text) else "en"
 
 
+def classify_request_mode(text: str) -> str:
+    """Distinguish explicit ordering requests from read-only browse/recommendation requests."""
+    low = text.lower().strip()
+    if re.search(r"\b(order|mangwa|lagao|add to cart|preview|checkout)\b", low):
+        return "order"
+    if _BROWSE_ONLY_PATTERNS.search(low) and not re.search(r"\b(add|preview|order)\b", low):
+        return "browse"
+    if _EXPLICIT_ORDER_PATTERNS.search(low):
+        return "order"
+    return "browse"
+
+
 def extract_turn_constraints(text: str) -> dict[str, Any]:
     """Extract structured constraints from a single user message without losing safety."""
     low = text.lower().strip()
@@ -68,12 +92,12 @@ def extract_turn_constraints(text: str) -> dict[str, Any]:
             out["max_price_inr"] = val
 
     # Max ETA: "in 30 minutes", "within 25 mins", "30 min mein"
-    m_eta = re.search(r"(\d{1,3})\s*(?:min(?:ute)?s?)\b", low)
+    m_eta = re.search(r"(\d{1,3})\s*(?:min(?:ute)?s?)(?:\s+mein)?\b", low)
     if m_eta:
         out["max_eta_minutes"] = int(m_eta.group(1))
 
     # Spice level preferences (English + Hinglish)
-    if re.search(r"\b(less spicy|mild|not spicy|kam teekha|light)\b", low):
+    if re.search(r"\b(less spicy|mild|not spicy|kam spicy|kam teekha|thoda kam|light)\b", low):
         out["max_spice_level"] = 2
         out.pop("min_spice_level", None)
     elif re.search(r"\b(spicy|teekha|hot|masaledar)\b", low):
@@ -85,18 +109,24 @@ def extract_turn_constraints(text: str) -> dict[str, Any]:
     elif re.search(r"\b(vegetarian|pure veg)\b", low):
         out["requested_diet"] = "veg"
 
-    # Negated allergen exclusions: "no peanuts", "peanut nahi chahiye", "allergic to soy"
+    # Negated allergen exclusions ("no peanuts", "peanut nahi chahiye", etc.)
     allergens: set[str] = set()
     for alias, canonical in ALLERGEN_ALIASES.items():
         alias_pat = re.escape(alias.replace("_", " "))
         if re.search(
             rf"(?:\bno\s+{alias_pat}\b|\bwithout\s+{alias_pat}\b|\ballergic\s+to\s+{alias_pat}\b|"
-            rf"\b{alias_pat}\s+(?:nahi|mat|free)\b|\b{alias_pat}-free\b)",
+            rf"\b{alias_pat}\s+(?:bilkul\s+)?(?:nahi|nahin|mat|free)\b|\b{alias_pat}-free\b)",
             low,
         ):
             allergens.add(canonical)
     if allergens:
         out["extra_allergens"] = sorted(allergens)
+
+    # Substitution & budget-preservation hints (English + Hinglish)
+    if re.search(r"\b(ki jagah|instead of|swap|replace)\b", low):
+        out["substitution_requested"] = True
+    if re.search(r"\b(budget same|same budget|keep budget|budget wahi)\b", low):
+        out["keep_budget"] = True
 
     # Cuisine hints
     for kw, canonical in _CUISINE_KEYWORDS.items():
@@ -110,10 +140,10 @@ def extract_turn_constraints(text: str) -> dict[str, Any]:
             out["meal_context"] = slot
             break
 
-    # Quantity intent ("make it two", "do kar do", "for two")
+    # Quantity intent ("make it two", "do kar do", "do plate kar do", "for two")
     m_qty = re.search(
         r"\b(?:make it|for|order|want|need)\s+(\d{1,2}|one|two|three|four|five|ten)\b"
-        r"|\b(ek|do|teen|char|paanch|das)\s+(?:kar do|plate|piece|biryani)\b",
+        r"|\b(\d{1,2}|ek|do|teen|char|paanch|das)\s+(?:plates?|pieces?|biryanis?|kar do|karo)\b",
         low,
     )
     if m_qty:

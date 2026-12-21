@@ -38,6 +38,8 @@ export interface UserProfile {
   city: string;
   budget_inr: number | null;
   budget_paise: number | null;
+  timezone?: string;
+  personalization_enabled?: boolean;
   is_eval_user: boolean;
   updated_at: string;
 }
@@ -341,10 +343,123 @@ export interface ConversationDetail {
 }
 
 export interface DerivedPreferences {
+  personalization_enabled?: boolean;
   order_count: number;
   top_dishes: Array<{ dish_id: string; name: string; count: number }>;
-  top_restaurants: Array<{ restaurant_id: string; name: string; count: number }>;
+  top_restaurants: Array<{ restaurant_id: string; name: string; count: number; cuisine?: string | null }>;
+  preferred_cuisines?: Array<{ cuisine: string; order_count: number }>;
   avg_order_paise: number | null;
+  min_order_paise?: number | null;
+  max_order_paise?: number | null;
+  preferred_spice_level?: number | null;
+  recent_orders?: Array<{
+    order_id: string;
+    order_number: string;
+    restaurant_name: string;
+    total_paise: number;
+    status: string;
+    placed_at: string;
+  }>;
+}
+
+export interface WeatherContext {
+  available: boolean;
+  city: string;
+  provider: string;
+  temperature_c?: number | null;
+  weather_code?: number | null;
+  condition?: string;
+  category?: string;
+  observed_at?: string;
+  mood?: string;
+  recommendation_reason?: string;
+  note?: string;
+  reason?: string;
+  cached?: boolean;
+}
+
+export interface MealContext {
+  slot: "breakfast" | "lunch" | "evening_snack" | "dinner" | "late_night";
+  label: string;
+  suggestion_hint: string;
+  cuisine_hint?: string | null;
+}
+
+export interface ContextualRecommendationItem {
+  restaurant_id: string;
+  restaurant_name: string;
+  cuisine: string;
+  rating: number;
+  eta_min_minutes: number;
+  eta_max_minutes: number;
+  open_hours: string;
+  dish_id: string;
+  dish_name: string;
+  price_paise: number;
+  price_inr: number;
+  spice_level: number;
+  veg_type: VegType;
+  jain_friendly: boolean;
+}
+
+export interface ContextualRecommendationsResponse {
+  city: string;
+  timezone: string;
+  local_time: string;
+  meal_context: MealContext;
+  weather: WeatherContext;
+  recommendations: ContextualRecommendationItem[];
+}
+
+export interface GroupParticipantView {
+  id: string;
+  display_name: string;
+  role: "host" | "participant";
+  diet: DietType;
+  allergens: string[];
+  is_me: boolean;
+  contribution_paise: number;
+}
+
+export interface GroupItemView {
+  id: string;
+  participant_id: string;
+  participant_name: string;
+  is_mine: boolean;
+  dish_id: string;
+  dish_name: string;
+  quantity: number;
+  unit_price_paise: number;
+  line_total_paise: number;
+  veg_type: VegType;
+  jain_friendly: boolean;
+}
+
+export interface GroupSessionView {
+  id: string;
+  title: string;
+  city: string;
+  status: "open" | "locked" | "checked_out" | "closed";
+  version: number;
+  viewer_role: "host" | "participant" | null;
+  restaurant: {
+    id: string;
+    name: string;
+    city: string;
+    cuisine: string;
+    is_open: boolean;
+  } | null;
+  budget_paise: number | null;
+  total_paise: number;
+  exceeds_budget: boolean;
+  invite_active: boolean;
+  invite_expires_at: string | null;
+  invite_token?: string;
+  has_active_preview: boolean;
+  last_order_id: string | null;
+  participants: GroupParticipantView[];
+  items: GroupItemView[];
+  updated_at: string;
 }
 
 export interface ApiErrorPayload {

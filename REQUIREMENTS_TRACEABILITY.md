@@ -112,3 +112,22 @@
 | `NFR-02` | Observability & auditability | Structured JSON logs with `request_id`, `user_id` (pseudonymized), `tool_name`, `policy_outcome`, latency; immutable `audit_logs` table | Log inspection + DB check |
 | `NFR-03` | Exact financial math | All prices/totals/budgets stored & computed as **integer paise** (`INR × 100`); **no invented delivery fees or GST** (`total_paise = sum(dish.price_paise * qty)`) | Unit tests on sum/budget/`>₹2,000` boundaries (`₹1999.99`, `₹2000.00`, `₹2000.01`) |
 | `NFR-04` | Reproducibility | Docker Compose brings up Postgres 16, FastAPI, Next.js; one-command seed & eval | Clean-start smoke test in Phase 7 |
+
+
+---
+
+## Phase 6 Traceability Update
+
+> **Scoring note:** Raw rubric max is `130` (`100` core + up to `30` bonus; official score capped at `100`). Individual bonus feature point weights are not published by the official rubric and are not invented here.
+
+| Phase 6 Requirement | Implementation | Verification Evidence |
+|---|---|---|
+| Stage A — Core agent order chaining | `constraints.py`, `prompts.py`, `orchestrator.py` | `PHASE6_AGENT_REMEDIATION_REPORT.md`, `stage_a_gpt120b.json` (`TWG-20261221-48B4CB`), `stage_a_qwen27b.json` (`TWG-20261221-D26878`) |
+| Stage B — Real voice STT & TTS | `backend/app/api/voice.py`, `VoiceControls.tsx`, BFF `/api/bff/voice/transcribe` | `test_voice_transcribe_security_and_validation`, live Groq Whisper `HTTP 200` on speech WAV, `bonus-features.spec.ts` |
+| Stage C — Advanced Hinglish ordering | `constraints.py`, `state_machine.py` | `test_hinglish_constraints_and_confirmation_safety`, Stage A `qwen3.8-27b` Hinglish confirmation, `stage_c_hinglish_live.json` |
+| Stage D — Secure collaborative group ordering | `group_service.py`, `api/groups.py`, migration `d4a9b2c1e604`, `/groups/**` | `test_group_ordering_lifecycle_security_and_sse`, `test_group_invite_revoke_expire_and_removed_member`, 3-context `group-ordering.spec.ts` |
+| Stage E — Live weather-aware picks | `context_service.py`, `ContextCard.tsx` | Live Open-Meteo probe (`22.1°C`, `Clear sky`), `test_weather_cache_and_honest_failure`, `10-browse-context-desktop.png` |
+| Stage F — Time-aware & overnight hours | `context_service.py` (`ZoneInfo`) | `test_time_context_and_overnight_hours` (`is_open=False` always blocks) |
+| Stage G — Enhanced preference memory | `agent/memory.py`, `api/context.py`, `/profile` | `test_personalization_toggle_and_clear_history`, `12-profile-memory-desktop.png` |
+| Stage I — Security & PostCSS investigation | `THREAT_MODEL.md`, `PHASE6_IMPLEMENTATION_REPORT.md` | `pip-audit` clean, `.next/static` secret scan clean, exact `npm ls postcss` / `npm audit --omit=dev` trace |
+| Stage J — Full verification | `81/81` pytest, `6/6` `node --test`, `4/4` Playwright, `next build` (55 routes) | `PHASE6_IMPLEMENTATION_REPORT.md` |

@@ -279,3 +279,14 @@ Browser (Next.js 15.5.31, zero JWTs/secrets in JS)
               ▼
 FastAPI + Authenticated /mcp (port 8000) ──► PostgreSQL
 ```
+
+
+---
+
+## Phase 6 Architecture Additions
+
+- **Agent Request Mode Routing:** `backend/app/agent/constraints.py::classify_request_mode` injects `request_mode` (`order` vs `browse`) into `TRUSTED SERVER CONTEXT` without altering backend policy gates or requiring hardcoded sample intents.
+- **Voice Pipeline (`backend/app/api/voice.py`):** In-memory multipart proxy to Groq `whisper-large-v3-turbo`; zero audio storage; browser BFF enforces CSRF + Origin checks and inserts editable text into the composer without auto-sending.
+- **Group Ordering Subsystem (`backend/app/services/group_service.py`, `backend/app/api/groups.py`):** Migration `d4a9b2c1e604` adds `group_sessions`, `group_participants`, `group_cart_items`, and `group_events`. Invite tokens (`grp_*`, 32-byte CSPRNG) are stored strictly as SHA-256 hashes. Checkout locks the group, revalidates every contribution against combined host+participant diet/allergens, syncs into the host's cart, and delegates to the existing atomic `order_service.preview_order` / `place_order` protocol.
+- **Contextual Recommendations (`backend/app/services/context_service.py`):** Process-local 10m TTL cache around Open-Meteo (coarse city centroids only) combined with `ZoneInfo` meal-slot resolution and overnight opening-hours parsing, routed strictly through `catalog_service.search_restaurants(open_only=True)`.
+- **Frontend Routes (55 total):** Added `/groups`, `/groups/[id]`, `/groups/join/[token]`, `ContextCard.tsx`, `VoiceControls.tsx`, and 17 same-origin BFF routes under `/api/bff/{voice,context,groups,me/personalization}/**`.
