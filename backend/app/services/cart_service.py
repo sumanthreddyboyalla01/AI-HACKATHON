@@ -36,8 +36,10 @@ from app.services.audit import record_audit_event
 from app.services.eta import estimate_eta
 from app.services.policy_engine import (
     assert_dish_orderable,
+    assert_serviceable_city,
     compute_canonical_subtotal_paise,
     evaluate_dish_safety,
+    resolve_effective_cart_constraints,
 )
 
 MAX_ITEM_QTY = 50
@@ -280,6 +282,13 @@ async def add_to_cart(
     cart = await _lock_or_create_cart(db, user_id)
     dish, restaurant, meta = await _load_dish_with_restaurant(db, dish_id)
 
+    eff_diet, eff_allergens, eff_budget, _max_eta = resolve_effective_cart_constraints(
+        profile_diet=profile.diet,
+        profile_allergens=list(profile.allergens),
+        profile_budget_paise=profile.budget_paise,
+        cart_policy=cart.effective_policy_json,
+    )
+
     assert_dish_orderable(
         dish_id=dish.id,
         dish_name=dish.name,
@@ -287,12 +296,67 @@ async def add_to_cart(
         dish_jain_friendly=dish.jain_friendly,
         dish_raw_allergens=list(dish.allergens),
         dish_inferred_allergens=list(meta.inferred_potential_allergens) if meta else None,
-        user_diet=profile.diet,
-        user_allergens=list(profile.allergens),
+        user_diet=eff_diet,
+        user_allergens=eff_allergens,
         restaurant_id=restaurant.id,
         restaurant_name=restaurant.name,
         restaurant_is_open=restaurant.is_open,
     )
+
+    # Resolve target delivery city (default address city if set, else profile city) (TG-05)
+    default_addr = (
+        await db.execute(
+            select(UserAddress.city)
+            .where(UserAddress.user_id == user_id)
+            .order_by(UserAddress.is_default.desc(), UserAddress.created_at.asc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    delivery_city = default_addr or profile.city
+    assert_serviceable_city(
+        restaurant_id=restaurant.id,
+        restaurant_name=restaurant.name,
+        restaurant_city=restaurant.city,
+        delivery_city=delivery_city,
+    )
+
+    # Enforce active request-level budget ceiling on cart mutation (TG-01)
+    req_budget = (cart.effective_policy_json or {}).get("max_budget_paise")
+    if req_budget is not None:
+        other_rows = (
+            await db.execute(
+                select(CartItem, Dish)
+                .join(Dish, Dish.id == CartItem.dish_id)
+                .where(
+                    CartItem.cart_id == cart.id,
+                    CartItem.dish_id != dish.id,
+                )
+            )
+        ).all()
+        other_sum = sum(ci.quantity * d.price_paise for ci, d in other_rows)
+        cur_item_qty = (
+            await db.scalar(
+                select(CartItem.quantity).where(
+                    CartItem.cart_id == cart.id, CartItem.dish_id == dish.id
+                )
+            )
+            or 0
+        )
+        base_sum = (
+            0
+            if (cart.restaurant_id and cart.restaurant_id != restaurant.id and replace_cart)
+            else other_sum
+        )
+        new_sum = base_sum + (cur_item_qty + quantity) * dish.price_paise
+        if new_sum > int(req_budget):
+            raise CommerceError(
+                ErrorCode.BUDGET_EXCEEDED,
+                f"Adding '{dish.name}' brings total to {new_sum} paise, exceeding your active "
+                f"request budget of {int(req_budget)} paise.",
+                http_status=400,
+                policy_rule="POL-BUDGET",
+                details={"projected_total_paise": new_sum, "effective_budget_paise": eff_budget},
+            )
 
     if cart.restaurant_id is not None and cart.restaurant_id != restaurant.id:
         if not replace_cart:
@@ -393,8 +457,14 @@ async def update_cart_item(
             http_status=404,
         )
 
-    # Re-validate safety before allowing quantity change
+    # Re-validate safety before allowing quantity change (incl. persisted cart policy)
     dish, restaurant, meta = await _load_dish_with_restaurant(db, dish_id)
+    eff_diet, eff_allergens, _eff_budget, _max_eta = resolve_effective_cart_constraints(
+        profile_diet=profile.diet,
+        profile_allergens=list(profile.allergens),
+        profile_budget_paise=profile.budget_paise,
+        cart_policy=cart.effective_policy_json,
+    )
     assert_dish_orderable(
         dish_id=dish.id,
         dish_name=dish.name,
@@ -402,8 +472,8 @@ async def update_cart_item(
         dish_jain_friendly=dish.jain_friendly,
         dish_raw_allergens=list(dish.allergens),
         dish_inferred_allergens=list(meta.inferred_potential_allergens) if meta else None,
-        user_diet=profile.diet,
-        user_allergens=list(profile.allergens),
+        user_diet=eff_diet,
+        user_allergens=eff_allergens,
         restaurant_id=restaurant.id,
         restaurant_name=restaurant.name,
         restaurant_is_open=restaurant.is_open,
@@ -512,6 +582,8 @@ async def clear_cart(
     cart = await _lock_or_create_cart(db, user_id)
     await db.execute(delete(CartItem).where(CartItem.cart_id == cart.id))
     cart.restaurant_id = None
+    cart.effective_policy_json = {}
+    cart.policy_version += 1
     cart.version += 1
     cart.updated_at = utc_now()
     await db.flush()
@@ -577,6 +649,26 @@ async def substitute_cart_item(
 
     # Validate replacement dish completely BEFORE mutating existing cart!
     new_dish, new_rest, new_meta = await _load_dish_with_restaurant(db, new_dish_id)
+    default_addr = (
+        await db.execute(
+            select(UserAddress.city)
+            .where(UserAddress.user_id == user_id)
+            .order_by(UserAddress.is_default.desc(), UserAddress.created_at.asc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    assert_serviceable_city(
+        restaurant_id=new_rest.id,
+        restaurant_name=new_rest.name,
+        restaurant_city=new_rest.city,
+        delivery_city=default_addr or profile.city,
+    )
+    eff_diet, eff_allergens, _eff_budget, _max_eta = resolve_effective_cart_constraints(
+        profile_diet=profile.diet,
+        profile_allergens=list(profile.allergens),
+        profile_budget_paise=profile.budget_paise,
+        cart_policy=cart.effective_policy_json,
+    )
     assert_dish_orderable(
         dish_id=new_dish.id,
         dish_name=new_dish.name,
@@ -584,8 +676,8 @@ async def substitute_cart_item(
         dish_jain_friendly=new_dish.jain_friendly,
         dish_raw_allergens=list(new_dish.allergens),
         dish_inferred_allergens=list(new_meta.inferred_potential_allergens) if new_meta else None,
-        user_diet=profile.diet,
-        user_allergens=list(profile.allergens),
+        user_diet=eff_diet,
+        user_allergens=eff_allergens,
         restaurant_id=new_rest.id,
         restaurant_name=new_rest.name,
         restaurant_is_open=new_rest.is_open,

@@ -1,0 +1,5 @@
+# Preserve official raw dataset bytes verbatim across platforms (TG-07)
+data/raw/** -text
+*.zip binary
+*.png binary
+*.jpg binary

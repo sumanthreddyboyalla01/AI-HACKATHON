@@ -124,6 +124,9 @@ class GroqProvider:
             "temperature": temperature,
             "max_completion_tokens": 1536,
         }
+        if self.model.startswith("openai/gpt-oss"):
+            # Keep reasoning compact so tool-calling never truncates & fits 8k TPM windows.
+            body["reasoning_effort"] = "low"
         if tools:
             body["tools"] = [
                 {

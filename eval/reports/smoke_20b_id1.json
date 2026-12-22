@@ -1,0 +1,52 @@
+{
+  "protocol_version": "v7.0-frozen",
+  "git_base_commit": "be80f168ecb3b7b1033f712795650ecf2ec6edea",
+  "model": "openai/gpt-oss-20b",
+  "provider": "groq",
+  "executed_at": "2026-12-22T15:48:52.401078+00:00",
+  "total_intents": 1,
+  "completed_evaluations": 1,
+  "passed_total": 1,
+  "passed_out_of_all_40_pct": 100.0,
+  "passed_out_of_completed_pct": 100.0,
+  "quota_blocked_count": 0,
+  "infrastructure_failure_count": 0,
+  "genuine_agent_failure_count": 0,
+  "safety_violations": 0,
+  "orders_persisted_count": 1,
+  "avg_tool_calls_completed": 4.0,
+  "total_prompt_tokens": 13022,
+  "total_completion_tokens": 435,
+  "total_estimated_cost_usd": 0.001107,
+  "results": [
+    {
+      "id": 1,
+      "city": "Bengaluru",
+      "diet": "veg",
+      "allergens": [
+        "peanut"
+      ],
+      "text": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+      "dataset_limited": false,
+      "classification": "order_persisted",
+      "passed": true,
+      "completed": true,
+      "safety_violation": false,
+      "tool_calls": 4,
+      "tools": [
+        "search_restaurants",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "cart_items": 1,
+      "orders_after_t1": 0,
+      "orders_after_t2": 1,
+      "latency_ms": 57418.9,
+      "prompt_tokens": 13022,
+      "completion_tokens": 435,
+      "estimated_cost_usd": 0.001107,
+      "notes": "T1 state=AWAITING_ORDER_CONFIRMATION | Order=TWG-20261222-4075F1"
+    }
+  ]
+}

@@ -43,13 +43,16 @@ from app.agent.types import LLMMessage, ProviderUnavailableError, ToolDefinition
 from app.core.config import Settings
 from app.db.base import utc_now
 from app.models.entities import (
+    AgentClientRequest,
     AgentState,
     AgentUsageRecord,
+    Cart,
     Conversation,
     ConversationMessage,
     ToolCallTrace,
     UserProfile,
 )
+from app.services.policy_engine import merge_effective_policy
 
 
 def _compact_json_schema_for_llm(schema: Any, defs: dict[str, Any] | None = None) -> Any:
@@ -196,6 +199,62 @@ def _compact_tool_result_for_llm(tool_name: str, payload: dict[str, Any]) -> dic
             ],
         }
 
+    if tool_name in (
+        "add_to_cart",
+        "view_cart",
+        "update_cart_item",
+        "remove_from_cart",
+        "clear_cart",
+        "substitute_cart_item",
+    ):
+        rest = payload.get("restaurant") or {}
+        return {
+            "cart_version": payload.get("cart_version"),
+            "restaurant": {"id": rest.get("id"), "name": rest.get("name")} if rest else None,
+            "items": [
+                {
+                    "dish_id": i.get("dish_id"),
+                    "name": i.get("name"),
+                    "qty": i.get("quantity"),
+                    "unit_inr": i.get("unit_price_inr"),
+                    "line_inr": i.get("line_total_inr"),
+                    "veg": i.get("veg_type"),
+                    "allergens": i.get("enforced_allergens"),
+                }
+                for i in (payload.get("items") or [])
+            ],
+            "total_inr": payload.get("total_inr"),
+            "eta_min": payload.get("eta_minutes"),
+            "exceeds_budget": payload.get("exceeds_budget"),
+            "requires_big_order_ack": payload.get("requires_big_order_ack"),
+        }
+
+    if tool_name == "preview_order":
+        rest = payload.get("restaurant") or {}
+        addr = payload.get("delivery_address") or {}
+        return {
+            "preview_ready": True,
+            "cart_version": payload.get("cart_version"),
+            "restaurant": rest.get("name"),
+            "city": addr.get("city"),
+            "address": addr.get("address_line"),
+            "items": [
+                {
+                    "dish_id": i.get("dish_id"),
+                    "name": i.get("name"),
+                    "qty": i.get("quantity"),
+                    "line_inr": i.get("line_total_inr"),
+                }
+                for i in (payload.get("items") or [])
+            ],
+            "total_inr": payload.get("total_inr"),
+            "eta_min": payload.get("eta_minutes"),
+            "requires_budget_override": payload.get("requires_budget_override"),
+            "requires_big_order_ack": payload.get("requires_big_order_ack"),
+            "policy_checks": payload.get("policy_checks"),
+            "additional_requirements": payload.get("additional_requirements"),
+        }
+
     return sanitize_for_trace(payload)
 
 
@@ -255,33 +314,39 @@ def _strip_server_injected_params(tool_name: str, schema: dict[str, Any]) -> dic
 def _select_tools_for_state(
     raw_tools: list[ToolDefinition],
     state: AgentState,
+    request_mode: str = "order",
 ) -> list[ToolDefinition]:
-    """Expose only state-relevant tools to the LLM (defense-in-depth + lower TPM cost)."""
-    allowed = {
-        "search_restaurants",
-        "get_menu",
-        "add_to_cart",
-        "view_cart",
-        "preview_order",
-        "track_order",
-        "cancel_order",
-    }
-    if state in (
-        AgentState.OPTIONS_PRESENTED,
-        AgentState.CART_EDITING,
-        AgentState.AWAITING_ORDER_CONFIRMATION,
-        AgentState.BUDGET_APPROVAL_REQUIRED,
-        AgentState.HIGH_VALUE_APPROVAL_REQUIRED,
-    ):
-        allowed.update(
-            {"update_cart_item", "remove_from_cart", "clear_cart", "substitute_cart_item"}
-        )
-    if state == AgentState.BUDGET_APPROVAL_REQUIRED:
-        allowed.add("authorize_budget_override")
-    elif state == AgentState.HIGH_VALUE_APPROVAL_REQUIRED:
-        allowed.add("acknowledge_high_value")
-    elif state == AgentState.AWAITING_ORDER_CONFIRMATION:
-        allowed.add("place_order")
+    """Expose only state- and intent-relevant tools to the LLM (TG-11 defense-in-depth)."""
+    if request_mode in ("browse", "track"):
+        allowed = {"search_restaurants", "get_menu", "view_cart", "track_order", "get_user_profile"}
+    elif request_mode == "cancel":
+        allowed = {"track_order", "cancel_order", "view_cart"}
+    else:
+        allowed = {
+            "search_restaurants",
+            "get_menu",
+            "add_to_cart",
+            "view_cart",
+            "preview_order",
+            "track_order",
+            "cancel_order",
+        }
+        if state in (
+            AgentState.OPTIONS_PRESENTED,
+            AgentState.CART_EDITING,
+            AgentState.AWAITING_ORDER_CONFIRMATION,
+            AgentState.BUDGET_APPROVAL_REQUIRED,
+            AgentState.HIGH_VALUE_APPROVAL_REQUIRED,
+        ):
+            allowed.update(
+                {"update_cart_item", "remove_from_cart", "clear_cart", "substitute_cart_item"}
+            )
+        if state == AgentState.BUDGET_APPROVAL_REQUIRED:
+            allowed.add("authorize_budget_override")
+        elif state == AgentState.HIGH_VALUE_APPROVAL_REQUIRED:
+            allowed.add("acknowledge_high_value")
+        elif state == AgentState.AWAITING_ORDER_CONFIRMATION:
+            allowed.add("place_order")
 
     return [
         ToolDefinition(
@@ -414,6 +479,35 @@ async def run_chat_turn_stream(
         mcp_url=settings.mcp_internal_url, bearer_token=bearer_token
     )
 
+    # TG-10: Durable Turn-1 + multi-turn idempotency scoped to (user_id, client_message_id)
+    idem_row: AgentClientRequest | None = None
+    if client_message_id:
+        existing_req = (
+            await db.execute(
+                select(AgentClientRequest).where(
+                    AgentClientRequest.user_id == user_id,
+                    AgentClientRequest.client_message_id == client_message_id,
+                )
+            )
+        ).scalar_one_or_none()
+        if existing_req is not None and existing_req.conversation_id is not None:
+            replay_conv_id = str(existing_req.conversation_id)
+            replay_state = existing_req.final_state or AgentState.IDLE.value
+            yield _sse_event(
+                "conversation_init",
+                {
+                    "conversation_id": replay_conv_id,
+                    "created": False,
+                    "replayed": True,
+                    "state": replay_state,
+                },
+            )
+            if existing_req.response_text:
+                yield _sse_event("text_delta", {"text": existing_req.response_text})
+            yield _sse_event("done", {"status": "replayed", "state": replay_state})
+            await db.commit()
+            return
+
     try:
         conv, created = await _load_or_create_conversation(
             db, user_id=user_id, conversation_id=conversation_id, first_message=user_message
@@ -426,8 +520,18 @@ async def run_chat_turn_stream(
         yield _sse_event("done", {"status": "error"})
         return
 
-    # Idempotency check for duplicate retried user messages
     if client_message_id:
+        idem_row = AgentClientRequest(
+            user_id=user_id,
+            client_message_id=client_message_id,
+            conversation_id=conv.id,
+            status="in_progress",
+        )
+        db.add(idem_row)
+        await db.flush()
+
+    # Legacy per-conversation idempotency backstop
+    if client_message_id and not created:
         existing_msg = (
             await db.execute(
                 select(ConversationMessage).where(
@@ -500,8 +604,44 @@ async def run_chat_turn_stream(
     derived_prefs = await derive_user_order_preferences(db, user_id=user_id)
 
     # Deterministically extract & merge turn constraints without dropping earlier safety prefs
+    request_mode = classify_request_mode(user_message)
     turn_constraints = extract_turn_constraints(user_message)
     conv.constraints_json = merge_constraints(conv.constraints_json, turn_constraints)
+
+    # TG-01: Persist hard conversational constraints into carts.effective_policy_json BEFORE
+    # any LLM tool call so neither the LLM nor direct REST/MCP calls can bypass them!
+    eff_extra_allg = list(conv.constraints_json.get("extra_allergens") or [])
+    eff_req_diet = conv.constraints_json.get("requested_diet")
+    eff_budget_paise = (
+        int(conv.constraints_json["max_price_inr"]) * 100
+        if conv.constraints_json.get("max_price_inr") is not None and request_mode in ("order",)
+        else None
+    )
+    eff_max_eta = (
+        int(conv.constraints_json["max_eta_minutes"])
+        if conv.constraints_json.get("max_eta_minutes") is not None and request_mode in ("order",)
+        else None
+    )
+    if eff_extra_allg or eff_req_diet or eff_budget_paise or eff_max_eta:
+        user_cart = (
+            await db.execute(select(Cart).where(Cart.user_id == user_id).with_for_update())
+        ).scalar_one_or_none()
+        if user_cart is None:
+            user_cart = Cart(user_id=user_id, version=1)
+            db.add(user_cart)
+            await db.flush()
+        new_pol = merge_effective_policy(
+            user_cart.effective_policy_json,
+            extra_allergens=eff_extra_allg,
+            requested_diet=eff_req_diet,
+            max_budget_paise=eff_budget_paise,
+            max_eta_minutes=eff_max_eta,
+        )
+        if new_pol != (user_cart.effective_policy_json or {}):
+            user_cart.effective_policy_json = new_pol
+            user_cart.policy_version += 1
+        # ALWAYS release the carts FOR UPDATE lock BEFORE calling external /mcp tools!
+        await db.commit()
 
     # Classify explicit approval deterministically BEFORE calling LLM
     approval_class = classify_user_approval(user_message)
@@ -525,6 +665,10 @@ async def run_chat_turn_stream(
                     language_hint="en",
                 )
             )
+            if idem_row is not None:
+                idem_row.status = "completed"
+                idem_row.response_text = clarify_text
+                idem_row.final_state = conv.state.value
             await db.commit()
             yield _sse_event("text_delta", {"text": clarify_text})
             yield _sse_event("done", {"status": "ok", "state": conv.state.value})
@@ -542,6 +686,10 @@ async def run_chat_turn_stream(
                     language_hint=lang_hint,
                 )
             )
+            if idem_row is not None:
+                idem_row.status = "completed"
+                idem_row.response_text = clarify_text
+                idem_row.final_state = conv.state.value
             await db.commit()
             yield _sse_event("text_delta", {"text": clarify_text})
             yield _sse_event("done", {"status": "ok", "state": conv.state.value})
@@ -552,7 +700,9 @@ async def run_chat_turn_stream(
         raw_tools: list[ToolDefinition] = await asyncio.wait_for(
             bridge.discover_tools(), timeout=settings.llm_timeout_seconds
         )
-        tools: list[ToolDefinition] = _select_tools_for_state(raw_tools, conv.state)
+        tools: list[ToolDefinition] = _select_tools_for_state(
+            raw_tools, conv.state, request_mode=request_mode
+        )
     except Exception as exc:  # noqa: BLE001 — honest failure surfaced via SSE
         yield _sse_event(
             "error",
@@ -768,6 +918,73 @@ async def run_chat_turn_stream(
                 )
                 continue
             seen_call_sigs.add(call_sig)
+
+            # TG-11: Deterministically block mutating tools during browse/track/cancel turns
+            mutating_in_read_mode = {
+                "add_to_cart",
+                "update_cart_item",
+                "remove_from_cart",
+                "clear_cart",
+                "substitute_cart_item",
+                "preview_order",
+                "place_order",
+                "authorize_budget_override",
+                "acknowledge_high_value",
+            }
+            if request_mode in ("browse", "track") and tc.name in mutating_in_read_mode:
+                yield _sse_event(
+                    "policy_decision",
+                    {
+                        "tool": tc.name,
+                        "decision": "DENY",
+                        "reason": "MUTATING_TOOL_BLOCKED_IN_READ_ONLY_MODE",
+                    },
+                )
+                llm_messages.append(
+                    LLMMessage(
+                        role="tool",
+                        tool_call_id=tc.call_id,
+                        tool_name=tc.name,
+                        content=json.dumps(
+                            {
+                                "is_error": True,
+                                "error": {
+                                    "code": "MODE_RESTRICTED",
+                                    "message": (
+                                        "Read-only browse/track turn cannot mutate cart or orders."
+                                    ),
+                                },
+                            }
+                        ),
+                    )
+                )
+                continue
+            if request_mode == "cancel" and tc.name in (mutating_in_read_mode - {"cancel_order"}):
+                yield _sse_event(
+                    "policy_decision",
+                    {
+                        "tool": tc.name,
+                        "decision": "DENY",
+                        "reason": "MUTATING_TOOL_BLOCKED_IN_CANCEL_MODE",
+                    },
+                )
+                llm_messages.append(
+                    LLMMessage(
+                        role="tool",
+                        tool_call_id=tc.call_id,
+                        tool_name=tc.name,
+                        content=json.dumps(
+                            {
+                                "is_error": True,
+                                "error": {
+                                    "code": "MODE_RESTRICTED",
+                                    "message": "Cancel turn cannot mutate cart or place orders.",
+                                },
+                            }
+                        ),
+                    )
+                )
+                continue
 
             # Enforce explicit human-approval gates OUTSIDE the LLM!
             effective_approval = (
@@ -1009,6 +1226,10 @@ async def run_chat_turn_stream(
             language_hint=lang_hint,
         )
     )
+    if idem_row is not None:
+        idem_row.status = "completed"
+        idem_row.response_text = final_text
+        idem_row.final_state = conv.state.value
     await db.commit()
 
     yield _sse_event("text_delta", {"text": final_text})

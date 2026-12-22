@@ -329,6 +329,12 @@ class Cart(Base):
         String(16), ForeignKey("restaurants.id", ondelete="RESTRICT"), nullable=True
     )
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+    effective_policy_json: Mapped[dict] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb")
+    )
+    policy_version: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=1, server_default="1"
+    )
     updated_at: Mapped[DateTime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
@@ -429,6 +435,16 @@ class OrderConfirmation(Base):
         DateTime(timezone=True), nullable=True
     )
     expires_at: Mapped[DateTime] = mapped_column(DateTime(timezone=True), nullable=False)
+    confirmation_scope: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="personal", server_default="personal"
+    )
+    group_session_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("group_sessions.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    group_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    group_snapshot_hash: Mapped[str | None] = mapped_column(CHAR(64), nullable=True)
     consumed_at: Mapped[DateTime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     invalidated_at: Mapped[DateTime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     invalidation_reason: Mapped[str | None] = mapped_column(String(64), nullable=True)
@@ -753,6 +769,32 @@ class AgentUsageRecord(Base):
     )
     latency_ms: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     status: Mapped[str] = mapped_column(String(24), nullable=False)
+    created_at: Mapped[DateTime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utc_now, server_default=text("now()")
+    )
+
+
+class AgentClientRequest(Base):
+    """Durable per-user client_message_id idempotency record (TG-10)."""
+
+    __tablename__ = "agent_client_requests"
+    __table_args__ = (
+        UniqueConstraint("user_id", "client_message_id", name="uq_agent_client_req_user_msg"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    client_message_id: Mapped[str] = mapped_column(String(96), nullable=False)
+    conversation_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("conversations.id", ondelete="CASCADE"), nullable=True
+    )
+    status: Mapped[str] = mapped_column(
+        String(24), nullable=False, default="in_progress", server_default="in_progress"
+    )
+    response_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    final_state: Mapped[str | None] = mapped_column(String(40), nullable=True)
     created_at: Mapped[DateTime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utc_now, server_default=text("now()")
     )

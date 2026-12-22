@@ -66,7 +66,7 @@ export function SiteHeader() {
               <span className="font-display text-xl italic text-[var(--accent)]">Genie</span>
             </Link>
 
-            <nav aria-label="Primary navigation" className="hidden items-center gap-1 md:flex">
+            <nav aria-label="Primary navigation" className="hidden items-center gap-1 lg:flex">
               {(profile ? AUTH_NAV : [{ href: "/mcp-guide", label: "MCP Guide" }]).map((item) => {
                 const active =
                   pathname === item.href ||
@@ -88,7 +88,7 @@ export function SiteHeader() {
             </nav>
           </div>
 
-          <div className="hidden shrink-0 items-center gap-1.5 md:flex lg:gap-3">
+          <div className="hidden shrink-0 items-center gap-1.5 lg:flex lg:gap-3">
             {profile ? (
               <>
                 <Link
@@ -146,14 +146,14 @@ export function SiteHeader() {
             aria-label={mobileOpen ? "Close menu" : "Open menu"}
             aria-expanded={mobileOpen}
             onClick={() => setMobileOpen((v) => !v)}
-            className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-[var(--border)] text-[var(--ink)] md:hidden"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-[var(--border)] text-[var(--ink)] lg:hidden"
           >
             {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
         </div>
 
         {mobileOpen && (
-          <div className="border-t border-[var(--border)] bg-[var(--surface)] px-4 py-4 md:hidden">
+          <div className="border-t border-[var(--border)] bg-[var(--surface)] px-4 py-4 lg:hidden">
             <nav aria-label="Mobile navigation" className="flex flex-col gap-1">
               {(profile
                 ? [

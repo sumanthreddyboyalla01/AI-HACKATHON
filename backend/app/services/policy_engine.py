@@ -278,15 +278,116 @@ def compute_policy_hash(
     address_city: str,
     address_lat: float,
     address_lng: float,
+    max_eta_minutes: int | None = None,
+    policy_version: int = 1,
 ) -> str:
-    """Compute SHA-256 binding relevant user profile, budget & address coordinates."""
+    """Compute SHA-256 binding profile + request policy, budget, ETA & address coordinates."""
     return _sha256_canonical(
         {
             "diet": DietType(user_diet).value,
             "allergens": sorted({a.strip().lower() for a in user_allergens}),
             "effective_budget_paise": effective_budget_paise,
+            "max_eta_minutes": max_eta_minutes,
+            "policy_version": int(policy_version),
             "city": address_city,
             "lat": round(address_lat, 6),
             "lng": round(address_lng, 6),
         }
     )
+
+
+def assert_serviceable_city(
+    *,
+    restaurant_id: str,
+    restaurant_name: str,
+    restaurant_city: str,
+    delivery_city: str,
+) -> None:
+    """Reject cross-city fulfillment across cart, preview, place & group (TG-05)."""
+    if restaurant_city.strip().lower() != delivery_city.strip().lower():
+        raise CommerceError(
+            ErrorCode.OUT_OF_SERVICE_AREA,
+            f"Restaurant '{restaurant_name}' ({restaurant_city}) does not deliver to "
+            f"{delivery_city}.",
+            http_status=409,
+            policy_rule="POL-SERVICEABILITY",
+            details={
+                "restaurant_id": restaurant_id,
+                "restaurant_city": restaurant_city,
+                "delivery_city": delivery_city,
+            },
+            suggested_action="Choose a restaurant in your delivery city or switch your address.",
+        )
+
+
+def merge_effective_policy(
+    existing: dict[str, Any] | None,
+    *,
+    extra_allergens: list[str] | None = None,
+    requested_diet: DietType | str | None = None,
+    max_budget_paise: int | None = None,
+    max_eta_minutes: int | None = None,
+) -> dict[str, Any]:
+    """Conservatively merge conversational/request policy into cart policy (TG-01).
+
+    Invariants: allergens ONLY union; diet ONLY narrows; budget/ETA ONLY tighten.
+    """
+    cur = dict(existing or {})
+    allergens = {str(a).strip().lower() for a in (cur.get("allergens") or []) if str(a).strip()}
+    if extra_allergens:
+        allergens |= {str(a).strip().lower() for a in extra_allergens if str(a).strip()}
+    if allergens:
+        cur["allergens"] = sorted(allergens)
+
+    if requested_diet is not None:
+        cur_diet = cur.get("diet")
+        cur["diet"] = resolve_effective_diet(
+            profile_diet=cur_diet if cur_diet else DietType.NONVEG,
+            requested_diet=requested_diet,
+        ).value
+
+    if max_budget_paise is not None and max_budget_paise > 0:
+        prev_b = cur.get("max_budget_paise")
+        cur["max_budget_paise"] = (
+            min(int(prev_b), int(max_budget_paise)) if prev_b else int(max_budget_paise)
+        )
+
+    if max_eta_minutes is not None and max_eta_minutes > 0:
+        prev_e = cur.get("max_eta_minutes")
+        cur["max_eta_minutes"] = (
+            min(int(prev_e), int(max_eta_minutes)) if prev_e else int(max_eta_minutes)
+        )
+
+    return cur
+
+
+def resolve_effective_cart_constraints(
+    *,
+    profile_diet: DietType | str,
+    profile_allergens: list[str],
+    profile_budget_paise: int | None,
+    cart_policy: dict[str, Any] | None,
+    per_order_limit_paise: int | None = None,
+) -> tuple[DietType, list[str], int | None, int | None]:
+    """Return (effective_diet, effective_allergens, effective_budget_paise, max_eta_minutes)."""
+    pol = cart_policy or {}
+    eff_diet = resolve_effective_diet(
+        profile_diet=profile_diet,
+        requested_diet=pol.get("diet"),
+    )
+    eff_allergens = sorted(
+        {a.strip().lower() for a in profile_allergens if a.strip()}
+        | {str(a).strip().lower() for a in (pol.get("allergens") or []) if str(a).strip()}
+    )
+    budgets = [
+        v
+        for v in (
+            profile_budget_paise,
+            int(pol["max_budget_paise"]) if pol.get("max_budget_paise") is not None else None,
+            per_order_limit_paise,
+        )
+        if v is not None
+    ]
+    eff_budget = min(budgets) if budgets else None
+    max_eta = int(pol["max_eta_minutes"]) if pol.get("max_eta_minutes") is not None else None
+    return eff_diet, eff_allergens, eff_budget, max_eta

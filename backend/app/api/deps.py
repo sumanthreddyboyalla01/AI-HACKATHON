@@ -40,10 +40,14 @@ def get_request_id(request: Request) -> str:
 
 
 def get_client_ip(request: Request) -> str:
-    forwarded = request.headers.get("X-Forwarded-For")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    return request.client.host if request.client else "unknown"
+    """Trust X-Forwarded-For ONLY when peer IP is in configured trusted_proxy_ips (TG-08)."""
+    peer = request.client.host if request.client else "unknown"
+    trusted = get_settings().trusted_proxy_ip_set
+    if peer in trusted:
+        forwarded = request.headers.get("X-Forwarded-For")
+        if forwarded:
+            return forwarded.split(",")[0].strip()
+    return peer
 
 
 def enforce_rate_limit(

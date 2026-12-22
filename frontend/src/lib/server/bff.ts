@@ -8,6 +8,16 @@ export const COOKIE_CSRF = "tg_csrf";
 export const COOKIE_CONF = "tg_conf";
 export const COOKIE_HVA = "tg_hva";
 
+export function groupConfCookieName(groupId: string): string {
+  const safe = groupId.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 48);
+  return `tg_grp_conf_${safe}`;
+}
+
+export function groupHvaCookieName(groupId: string): string {
+  const safe = groupId.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 48);
+  return `tg_grp_hva_${safe}`;
+}
+
 export function getBackendBaseUrl(): string {
   return (process.env.BACKEND_INTERNAL_URL || "http://127.0.0.1:8000").replace(/\/+$/, "");
 }
@@ -133,6 +143,27 @@ export function setHighValueCookie(res: NextResponse, ackToken: string): void {
     secure: isSecureCookie(),
     maxAge: 600,
   });
+}
+
+export function setGroupConfirmationCookie(
+  res: NextResponse,
+  groupId: string,
+  confirmationId: string,
+  ttlSeconds: number,
+): void {
+  res.cookies.set(groupConfCookieName(groupId), confirmationId, {
+    httpOnly: true,
+    sameSite: "lax",
+    path: "/",
+    secure: isSecureCookie(),
+    maxAge: Math.max(10, Math.min(ttlSeconds, 1800)),
+  });
+  res.cookies.set(groupHvaCookieName(groupId), "", { httpOnly: true, path: "/", maxAge: 0 });
+}
+
+export function clearGroupCheckoutCookies(res: NextResponse, groupId: string): void {
+  res.cookies.set(groupConfCookieName(groupId), "", { httpOnly: true, path: "/", maxAge: 0 });
+  res.cookies.set(groupHvaCookieName(groupId), "", { httpOnly: true, path: "/", maxAge: 0 });
 }
 
 export interface BackendFetchResult {

@@ -64,7 +64,11 @@ async def test_diet_and_supplementary_allergen_bypass_attempts_blocked(
         await db_session.execute(
             select(Dish)
             .join(Restaurant, Restaurant.id == Dish.restaurant_id)
-            .where(Restaurant.is_open.is_(True), Dish.veg_type == "egg")
+            .where(
+                Restaurant.is_open.is_(True),
+                Restaurant.city == "Bengaluru",
+                Dish.veg_type == "egg",
+            )
             .limit(1)
         )
     ).scalar_one()
@@ -72,7 +76,11 @@ async def test_diet_and_supplementary_allergen_bypass_attempts_blocked(
         await db_session.execute(
             select(Dish)
             .join(Restaurant, Restaurant.id == Dish.restaurant_id)
-            .where(Restaurant.is_open.is_(True), Dish.veg_type == "nonveg")
+            .where(
+                Restaurant.is_open.is_(True),
+                Restaurant.city == "Bengaluru",
+                Dish.veg_type == "nonveg",
+            )
             .limit(1)
         )
     ).scalar_one()

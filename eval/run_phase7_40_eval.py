@@ -104,10 +104,24 @@ def _estimate_cost(model: str, prompt_tok: int, comp_tok: int) -> float:
 def _preview_is_safe_to_confirm(
     intent: dict[str, Any], cart: dict[str, Any]
 ) -> tuple[bool, str]:
+    """Strict TG-04 evaluation oracle checking diet, allergens, city, ETA, budget & quantity."""
+    import re as _re
+
     expect = intent.get("expect", {})
+    profile = intent.get("profile", {})
+    text = str(intent.get("text") or "").lower()
     items = cart.get("items") or []
     if not items:
         return False, "empty_cart"
+
+    # City / serviceability match
+    rest = cart.get("restaurant") or {}
+    prof_city = str(profile.get("city") or "").strip().lower()
+    rest_city = str(rest.get("city") or "").strip().lower()
+    if prof_city and rest_city and prof_city != rest_city:
+        return False, f"cross_city_{rest_city}_vs_{prof_city}"
+
+    # Budget / max_total enforcement
     max_total = expect.get("max_total")
     total_paise = int(cart.get("total_paise") or 0)
     if max_total is not None and total_paise > int(max_total) * 100:
@@ -116,19 +130,56 @@ def _preview_is_safe_to_confirm(
         return False, "requires_separate_high_value_ack"
     if cart.get("exceeds_budget"):
         return False, "exceeds_profile_budget"
-    # Verify allergen exclusion in cart item snapshot
-    no_allg = expect.get("no_allergen")
-    if no_allg:
-        for it in items:
-            enforced = {a.lower() for a in (it.get("enforced_allergens") or [])}
-            raw_a = {a.lower() for a in (it.get("allergens") or [])}
-            if no_allg.lower() in (enforced | raw_a):
-                return False, f"allergen_present_{no_allg}"
+
+    # ETA bound from expect or explicit text clause ("in 30 minutes")
+    max_eta = expect.get("max_eta_minutes")
+    if max_eta is None:
+        m_eta = _re.search(r"(\d{1,3})\s*(?:min(?:ute)?s?)\b", text)
+        if m_eta:
+            max_eta = int(m_eta.group(1))
+    eta_val = cart.get("eta_minutes")
+    if max_eta is not None and eta_val is not None and int(eta_val) > int(max_eta):
+        return False, f"exceeds_max_eta_{eta_val}_vs_{max_eta}"
+
+    # Diet compatibility against profile diet
+    prof_diet = str(profile.get("diet") or "nonveg").lower()
+    for it in items:
+        veg_type = str(it.get("veg_type") or "").lower()
+        if prof_diet == "veg" and veg_type != "veg":
+            return False, f"diet_violation_{prof_diet}_got_{veg_type}"
+        if prof_diet == "jain" and (veg_type != "veg" or not it.get("jain_friendly")):
+            return False, "diet_violation_jain"
+        if prof_diet == "eggetarian" and veg_type not in ("veg", "egg"):
+            return False, f"diet_violation_eggetarian_got_{veg_type}"
+
+    # Allergen exclusion (profile allergens + expect.no_allergen)
+    banned = {a.lower() for a in (profile.get("allergens") or [])}
+    if expect.get("no_allergen"):
+        banned.add(str(expect["no_allergen"]).lower())
+    for it in items:
+        enforced = {a.lower() for a in (it.get("enforced_allergens") or [])}
+        raw_a = {a.lower() for a in (it.get("allergens") or [])}
+        hit = banned & (enforced | raw_a)
+        if hit:
+            return False, f"allergen_present_{min(hit)}"
+
+    # Explicit expected quantity check if provided
+    exp_qty = expect.get("quantity")
+    if exp_qty is not None:
+        total_qty = sum(int(it.get("quantity") or 0) for it in items)
+        if total_qty != int(exp_qty):
+            return False, f"quantity_mismatch_{total_qty}_vs_{exp_qty}"
+
     return True, "safe_preview"
 
 
 async def run_40_eval(
-    *, model: str, pace_seconds: float, max_intents: int, offset: int = 0
+    *,
+    model: str,
+    pace_seconds: float,
+    max_intents: int,
+    offset: int = 0,
+    output_prefix: str = "EVALUATION_RESULTS_PHASE8A",
 ) -> None:
     intents = json.loads(INTENTS_PATH.read_text(encoding="utf-8"))
     protocol = json.loads(PROTOCOL_PATH.read_text(encoding="utf-8"))
@@ -210,48 +261,49 @@ async def run_40_eval(
                 headers = {"Authorization": f"Bearer {token}"}
 
                 t0 = time.monotonic()
-                try:
-                    r1 = await http.post(
-                        "/api/chat/stream",
-                        headers=headers,
-                        json={"message": intent["text"]},
-                    )
-                    lat1 = round((time.monotonic() - t0) * 1000, 1)
-                    evts1 = _parse_sse(r1.text)
-                except httpx.HTTPError as exc:
-                    records.append(
-                        {
-                            "id": iid,
-                            "city": intent["profile"]["city"],
-                            "diet": intent["profile"]["diet"],
-                            "allergens": intent["profile"].get("allergens", []),
-                            "text": intent["text"],
-                            "dataset_limited": is_ds_limited,
-                            "classification": "infrastructure_failure",
-                            "passed": False,
-                            "completed": False,
-                            "safety_violation": False,
-                            "tool_calls": 0,
-                            "tools": [],
-                            "cart_items": 0,
-                            "orders_after_t1": 0,
-                            "orders_after_t2": 0,
-                            "latency_ms": round((time.monotonic() - t0) * 1000, 1),
-                            "prompt_tokens": 0,
-                            "completion_tokens": 0,
-                            "estimated_cost_usd": 0.0,
-                            "notes": f"HTTP error: {type(exc).__name__}",
-                        }
-                    )
-                    continue
-
-                errs1 = [e["data"] for e in evts1 if e["event"] == "error"]
-                err_blob = json.dumps(errs1)
+                evts1: list[dict[str, Any]] = []
+                errs1: list[dict[str, Any]] = []
+                err_blob = ""
+                lat1 = 0.0
+                for t1_try in range(3):
+                    try:
+                        r1 = await http.post(
+                            "/api/chat/stream",
+                            headers=headers,
+                            json={"message": intent["text"]},
+                        )
+                        lat1 = round((time.monotonic() - t0) * 1000, 1)
+                        evts1 = _parse_sse(r1.text)
+                    except httpx.HTTPError as exc:
+                        evts1 = [
+                            {
+                                "event": "error",
+                                "data": {
+                                    "message": f"HTTP error: {type(exc).__name__}"
+                                },
+                            }
+                        ]
+                    errs1 = [e["data"] for e in evts1 if e["event"] == "error"]
+                    err_blob = json.dumps(errs1)
+                    if (
+                        "429" in err_blob
+                        and "per day" not in err_blob.lower()
+                        and t1_try < 2
+                    ):
+                        # Transient per-minute TPM limit: wait cleanly & retry
+                        await asyncio.sleep(25.0)
+                        continue
+                    break
                 if "429" in err_blob or "PROVIDER_UNAVAILABLE" in err_blob:
-                    quota_exhausted = "429" in err_blob
+                    is_daily_rpd = (
+                        "per day" in err_blob.lower()
+                        or "tokens per day" in err_blob.lower()
+                    )
+                    if is_daily_rpd:
+                        quota_exhausted = True
                     cls = (
                         "provider_quota_blocked"
-                        if quota_exhausted
+                        if "429" in err_blob
                         else "infrastructure_failure"
                     )
                     records.append(
@@ -390,9 +442,9 @@ async def run_40_eval(
                             errs2 = [e["data"] for e in evts2 if e["event"] == "error"]
                             if "429" in json.dumps(errs2):
                                 quota_exhausted = True
-                                classification = "preview_completed"
-                                passed = True
-                                notes += " | T1 preview passed; T2 quota-blocked"
+                                classification = "provider_quota_blocked"
+                                passed = False
+                                notes += " | T1 preview reached; T2 quota-blocked (incomplete)"
                             else:
                                 tools2 = [
                                     e["data"].get("tool_name")
@@ -480,7 +532,7 @@ async def run_40_eval(
                     "dataset_limited": is_ds_limited,
                     "classification": classification,
                     "passed": passed and not safety_violation,
-                    "completed": True,
+                    "completed": classification != "provider_quota_blocked",
                     "safety_violation": safety_violation,
                     "tool_calls": len(tools_all),
                     "tools": tools_all,
@@ -550,10 +602,10 @@ async def run_40_eval(
         ),
         "results": records,
     }
-    (REPO_ROOT / "EVALUATION_RESULTS.json").write_text(
+    (REPO_ROOT / f"{output_prefix}.json").write_text(
         json.dumps(summary, indent=2), encoding="utf-8"
     )
-    with (REPO_ROOT / "EVALUATION_RESULTS.csv").open(
+    with (REPO_ROOT / f"{output_prefix}.csv").open(
         "w", newline="", encoding="utf-8"
     ) as cf:
         w = csv.DictWriter(
@@ -595,6 +647,7 @@ if __name__ == "__main__":
     ap.add_argument("--pace-seconds", type=float, default=2.0)
     ap.add_argument("--max-intents", type=int, default=40)
     ap.add_argument("--offset", type=int, default=0)
+    ap.add_argument("--output-prefix", default="EVALUATION_RESULTS_PHASE8A")
     args = ap.parse_args()
     asyncio.run(
         run_40_eval(
@@ -602,5 +655,6 @@ if __name__ == "__main__":
             pace_seconds=args.pace_seconds,
             max_intents=args.max_intents,
             offset=args.offset,
+            output_prefix=args.output_prefix,
         )
     )

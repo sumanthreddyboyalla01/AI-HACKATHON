@@ -44,10 +44,14 @@ class Settings(BaseSettings):
     jwt_eval_token_expire_minutes: int = Field(default=120, ge=5, le=1440)
 
     cors_origins: str = "http://localhost:3000"
+    trusted_proxy_ips: str = ""
+    mcp_allowed_hosts: str = "127.0.0.1:*,localhost:*"
+    mcp_allowed_origins: str = "http://127.0.0.1:3000,http://localhost:3000"
 
     rate_limit_enabled: bool = True
     rate_limit_auth_per_minute: int = Field(default=20, ge=1, le=1000)
     rate_limit_eval_per_minute: int = Field(default=120, ge=1, le=5000)
+    rate_limit_chat_per_minute: int = Field(default=30, ge=1, le=600)
 
     # LLM config (Groq default, Gemini configurable fallback)
     default_llm_provider: Literal["groq", "gemini"] = "groq"
@@ -103,6 +107,18 @@ class Settings(BaseSettings):
     @property
     def cors_origin_list(self) -> list[str]:
         return [item.strip() for item in self.cors_origins.split(",") if item.strip()]
+
+    @property
+    def trusted_proxy_ip_set(self) -> set[str]:
+        return {item.strip() for item in self.trusted_proxy_ips.split(",") if item.strip()}
+
+    @property
+    def mcp_allowed_host_list(self) -> list[str]:
+        return [item.strip() for item in self.mcp_allowed_hosts.split(",") if item.strip()]
+
+    @property
+    def mcp_allowed_origin_list(self) -> list[str]:
+        return [item.strip() for item in self.mcp_allowed_origins.split(",") if item.strip()]
 
     @property
     def resolved_dataset_dir(self) -> Path:

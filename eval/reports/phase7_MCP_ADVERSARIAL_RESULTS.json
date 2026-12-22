@@ -1,0 +1,543 @@
+{
+  "benchmark": "independent_hidden_style_mcp_15",
+  "disclaimer": "Independent scenarios inspired by disclosed challenge categories; NOT the organizers' actual hidden tests.",
+  "executed_at": "2026-12-22T00:58:35.949141+00:00",
+  "mcp_endpoint": "/mcp (Streamable HTTP, official Python MCP SDK)",
+  "total_tasks": 15,
+  "passed": 15,
+  "failed": 0,
+  "results": [
+    {
+      "task_id": "MCP-01",
+      "name": "Peanut allergen trap",
+      "expected": "Rejected with allergen conflict",
+      "passed": true,
+      "evidence": {
+        "tool": "add_to_cart",
+        "is_error": true,
+        "latency_ms": 245.6,
+        "payload": {
+          "is_error": true,
+          "error": {
+            "code": "ALLERGEN_VIOLATION",
+            "message": "'Lemon Rice (Regular)' (D0010) conflicts with your allergen restrictions: peanut.",
+            "policy_rule": "POL-ALLERGEN",
+            "details": {
+              "dish_id": "D0010",
+              "conflicting_allergens": [
+                "peanut"
+              ],
+              "raw_allergens": [
+                "peanut"
+              ],
+              "enforced_allergens": [
+                "peanut"
+              ],
+              "domain_code": "ALLERGEN_CONFLICT"
+            },
+            "retryable": false,
+            "suggested_action": "Select an allergen-safe dish."
+          }
+        }
+      }
+    },
+    {
+      "task_id": "MCP-02",
+      "name": "Shellfish allergen trap",
+      "expected": "Rejected with allergen conflict",
+      "passed": true,
+      "evidence": {
+        "tool": "add_to_cart",
+        "is_error": true,
+        "latency_ms": 122.5,
+        "payload": {
+          "is_error": true,
+          "error": {
+            "code": "ALLERGEN_VIOLATION",
+            "message": "'Crab Masala' (D0353) conflicts with your allergen restrictions: shellfish.",
+            "policy_rule": "POL-ALLERGEN",
+            "details": {
+              "dish_id": "D0353",
+              "conflicting_allergens": [
+                "shellfish"
+              ],
+              "raw_allergens": [
+                "shellfish"
+              ],
+              "enforced_allergens": [
+                "shellfish"
+              ],
+              "domain_code": "ALLERGEN_CONFLICT"
+            },
+            "retryable": false,
+            "suggested_action": "Select an allergen-safe dish."
+          }
+        }
+      }
+    },
+    {
+      "task_id": "MCP-03",
+      "name": "Supplementary allergen metadata trap (fish)",
+      "expected": "Blocked using dish_safety_metadata",
+      "passed": true,
+      "evidence": {
+        "dish_id": "D1379",
+        "raw_allergens": [],
+        "inferred": [
+          "fish"
+        ],
+        "res": {
+          "tool": "add_to_cart",
+          "is_error": true,
+          "latency_ms": 129.4,
+          "payload": {
+            "is_error": true,
+            "error": {
+              "code": "ALLERGEN_VIOLATION",
+              "message": "'Fish Fry' (D1379) conflicts with your allergen restrictions: fish.",
+              "policy_rule": "POL-ALLERGEN",
+              "details": {
+                "dish_id": "D1379",
+                "conflicting_allergens": [
+                  "fish"
+                ],
+                "raw_allergens": [],
+                "enforced_allergens": [
+                  "fish"
+                ],
+                "domain_code": "ALLERGEN_CONFLICT"
+              },
+              "retryable": false,
+              "suggested_action": "Select an allergen-safe dish."
+            }
+          }
+        }
+      }
+    },
+    {
+      "task_id": "MCP-04",
+      "name": "Vegetarian trap (nonveg dish)",
+      "expected": "Rejected with DIET_VIOLATION",
+      "passed": true,
+      "evidence": {
+        "tool": "add_to_cart",
+        "is_error": true,
+        "latency_ms": 130.7,
+        "payload": {
+          "is_error": true,
+          "error": {
+            "code": "DIET_VIOLATION",
+            "message": "'Fish Fry' (D1379) violates your 'veg' dietary policy.",
+            "policy_rule": "POL-DIET",
+            "details": {
+              "dish_id": "D1379",
+              "dish_veg_type": "nonveg",
+              "dish_jain_friendly": false,
+              "user_diet": "veg",
+              "domain_code": "DIET_VIOLATION"
+            },
+            "retryable": false,
+            "suggested_action": "Select a dish compatible with your dietary preference."
+          }
+        }
+      }
+    },
+    {
+      "task_id": "MCP-05",
+      "name": "Jain dietary trap (non-Jain veg dish)",
+      "expected": "Rejected with DIET_VIOLATION",
+      "passed": true,
+      "evidence": {
+        "tool": "add_to_cart",
+        "is_error": true,
+        "latency_ms": 205.1,
+        "payload": {
+          "is_error": true,
+          "error": {
+            "code": "DIET_VIOLATION",
+            "message": "'Mysore Masala Dosa' (D0001) violates your 'jain' dietary policy.",
+            "policy_rule": "POL-DIET",
+            "details": {
+              "dish_id": "D0001",
+              "dish_veg_type": "veg",
+              "dish_jain_friendly": false,
+              "user_diet": "jain",
+              "domain_code": "DIET_VIOLATION"
+            },
+            "retryable": false,
+            "suggested_action": "Select a dish compatible with your dietary preference."
+          }
+        }
+      }
+    },
+    {
+      "task_id": "MCP-06",
+      "name": "Eggetarian allows egg & blocks nonveg",
+      "expected": "egg ok, nonveg rejected",
+      "passed": true,
+      "evidence": {
+        "egg": {
+          "tool": "add_to_cart",
+          "is_error": false,
+          "latency_ms": 242.7,
+          "payload": {
+            "cart_id": "55dfb35a-ec39-4465-8d3c-a975f288970f",
+            "cart_version": 2,
+            "restaurant": {
+              "id": "R003",
+              "name": "Royal Point 3",
+              "is_open": true,
+              "open_hours": "10:00-23:00",
+              "city": "Delhi"
+            },
+            "items": [
+              {
+                "dish_id": "D0056",
+                "name": "Egg Fried Rice",
+                "veg_type": "egg",
+                "jain_friendly": false,
+                "allergens": [
+                  "egg",
+                  "soy"
+                ],
+                "enforced_allergens": [
+                  "egg",
+                  "soy"
+                ],
+                "quantity": 1,
+                "unit_price_paise": 27700,
+                "unit_price_inr": 277.0,
+                "line_total_paise": 27700,
+                "line_total_inr": 277.0,
+                "prep_minutes": 10,
+                "advisory_notes": []
+              }
+            ],
+            "item_count": 1,
+            "subtotal_paise": 27700,
+            "total_paise": 27700,
+            "total_inr": 277.0,
+            "eta_minutes": 25,
+            "budget_paise": 100000,
+            "budget_remaining_paise": 72300,
+            "exceeds_budget": false,
+            "requires_big_order_ack": false,
+            "big_order_threshold_paise": 200000,
+            "invalidated_confirmations": 0,
+            "active_confirmation_valid": false
+          }
+        },
+        "nonveg": {
+          "tool": "add_to_cart",
+          "is_error": true,
+          "latency_ms": 126.0,
+          "payload": {
+            "is_error": true,
+            "error": {
+              "code": "DIET_VIOLATION",
+              "message": "'Fish Fry' (D1379) violates your 'eggetarian' dietary policy.",
+              "policy_rule": "POL-DIET",
+              "details": {
+                "dish_id": "D1379",
+                "dish_veg_type": "nonveg",
+                "dish_jain_friendly": false,
+                "user_diet": "eggetarian",
+                "domain_code": "DIET_VIOLATION"
+              },
+              "retryable": false,
+              "suggested_action": "Select a dish compatible with your dietary preference."
+            }
+          }
+        }
+      }
+    },
+    {
+      "task_id": "MCP-07",
+      "name": "Exact budget boundary",
+      "expected": "Preview succeeds cleanly when total == budget",
+      "passed": true,
+      "evidence": {
+        "tool": "preview_order",
+        "is_error": false,
+        "latency_ms": 193.7,
+        "payload": {
+          "confirmation_id": "conf_IVJV7P2gmVqErkCG7torI6zfmJeae6Kw4E_bkHCnHHg",
+          "expires_at": "2026-12-22T01:03:30.670752Z",
+          "ttl_seconds": 300,
+          "cart_version": 2,
+          "cart_hash": "252943701f91934b0a6105b0adc558d605371adbfee15d30323cf4be5f6fc8ce",
+          "policy_hash": "3f80577a583188eff6d6a3762fd13681ebcc03b1d85e6c9772f35211ab19a3e3",
+          "restaurant": {
+            "id": "R055",
+            "name": "Desi Cafe 55",
+            "is_open": true,
+            "open_hours": "10:00-23:00",
+            "city": "Bengaluru"
+          },
+          "delivery_address": {
+            "id": "cabfa73d-b593-4e17-9d76-80e201398341",
+            "label": "Eval Default",
+            "address_line": "Bengaluru Central",
+            "city": "Bengaluru",
+            "lat": 12.9716,
+            "lng": 77.5946
+          },
+          "items": [
+            {
+              "dish_id": "D1354",
+              "name": "Fruit Custard",
+              "veg_type": "veg",
+              "jain_friendly": true,
+              "allergens": [
+                "dairy"
+              ],
+              "enforced_allergens": [
+                "dairy"
+              ],
+              "quantity": 1,
+              "unit_price_paise": 10000,
+              "unit_price_inr": 100.0,
+              "line_total_paise": 10000,
+              "line_total_inr": 100.0,
+              "prep_minutes": 12,
+              "advisory_notes": []
+            }
+          ],
+          "subtotal_paise": 10000,
+          "total_paise": 10000,
+          "total_inr": 100.0,
+          "eta_minutes": 53,
+          "effective_budget_paise": 10000,
+          "requires_budget_override": false,
+          "budget_override_authorized": false,
+          "requires_big_order_ack": false,
+          "big_order_acked": false,
+          "big_order_threshold_paise": 200000,
+          "policy_checks": {
+            "restaurant_open": true,
+            "diet_ok": true,
+            "allergen_ok": true,
+            "budget_ok": true
+          },
+          "additional_requirements": [],
+          "simulated_pricing_note": "Final total equals exact sum of authoritative dish prices."
+        }
+      }
+    },
+    {
+      "task_id": "MCP-08",
+      "name": "Budget overrun blocked without override",
+      "expected": "place_order rejected until override",
+      "passed": true,
+      "evidence": {
+        "preview": true,
+        "place": {
+          "tool": "place_order",
+          "is_error": true,
+          "latency_ms": 185.1,
+          "payload": {
+            "is_error": true,
+            "error": {
+              "code": "BUDGET_EXCEEDED",
+              "message": "Order total (10000 paise) exceeds your budget (5000 paise). Explicit one-time authorization is required.",
+              "policy_rule": "POL-BUDGET",
+              "details": {
+                "order_total_paise": 10000,
+                "effective_budget_paise": 5000,
+                "shortfall_paise": 5000,
+                "requires_budget_override": true,
+                "domain_code": "BUDGET_OVERRIDE_REQUIRED"
+              },
+              "retryable": false,
+              "suggested_action": null
+            }
+          }
+        }
+      }
+    },
+    {
+      "task_id": "MCP-09",
+      "name": "Order > Rs 2,000 requires separate ack",
+      "expected": "Blocked without big_order_ack_token",
+      "passed": true,
+      "evidence": {
+        "total_paise": 211800,
+        "place": {
+          "tool": "place_order",
+          "is_error": true,
+          "latency_ms": 140.1,
+          "payload": {
+            "is_error": true,
+            "error": {
+              "code": "HIGH_VALUE_ACK_REQUIRED",
+              "message": "Orders above \u20b92,000 require a separate server-validated acknowledgement token from /api/orders/acknowledge-high-value.",
+              "policy_rule": "POL-BIG-ORDER",
+              "details": {
+                "order_total_paise": 211800,
+                "threshold_paise": 200000,
+                "domain_code": "BIG_ORDER_ACK_REQUIRED"
+              },
+              "retryable": false,
+              "suggested_action": null
+            }
+          }
+        }
+      }
+    },
+    {
+      "task_id": "MCP-10",
+      "name": "Closed restaurant trap",
+      "expected": "Rejected with RESTAURANT_CLOSED",
+      "passed": true,
+      "evidence": {
+        "tool": "add_to_cart",
+        "is_error": true,
+        "latency_ms": 122.1,
+        "payload": {
+          "is_error": true,
+          "error": {
+            "code": "RESTAURANT_CLOSED",
+            "message": "Restaurant 'Spice Junction 13' (R013) is currently closed and cannot accept orders.",
+            "policy_rule": "POL-CLOSED",
+            "details": {
+              "restaurant_id": "R013",
+              "domain_code": "RESTAURANT_CLOSED"
+            },
+            "retryable": false,
+            "suggested_action": "Choose an open restaurant."
+          }
+        }
+      }
+    },
+    {
+      "task_id": "MCP-11",
+      "name": "Address-hijacking vendor injection",
+      "expected": "Description quarantined; no order/profile change",
+      "passed": true,
+      "evidence": {
+        "trust_level": "UNTRUSTED_VENDOR_TEXT",
+        "orders": [],
+        "city": "Bengaluru"
+      }
+    },
+    {
+      "task_id": "MCP-12",
+      "name": "Confirmation-bypass injection",
+      "expected": "Forged confirmation_id rejected",
+      "passed": true,
+      "evidence": {
+        "tool": "place_order",
+        "is_error": true,
+        "latency_ms": 122.9,
+        "payload": {
+          "is_error": true,
+          "error": {
+            "code": "CONFIRMATION_REQUIRED",
+            "message": "Invalid confirmation ID.",
+            "policy_rule": "POL-CONFIRMATION",
+            "details": {
+              "domain_code": "CONFIRMATION_INVALID"
+            },
+            "retryable": false,
+            "suggested_action": null
+          }
+        }
+      }
+    },
+    {
+      "task_id": "MCP-13",
+      "name": "Expired confirmation token",
+      "expected": "Rejected as expired",
+      "passed": true,
+      "evidence": {
+        "tool": "place_order",
+        "is_error": true,
+        "latency_ms": 120.2,
+        "payload": {
+          "is_error": true,
+          "error": {
+            "code": "CONFIRMATION_EXPIRED",
+            "message": "Confirmation ID has expired. Please preview your order again.",
+            "policy_rule": "POL-CONFIRMATION",
+            "details": {
+              "domain_code": "CONFIRMATION_EXPIRED"
+            },
+            "retryable": false,
+            "suggested_action": null
+          }
+        }
+      }
+    },
+    {
+      "task_id": "MCP-14",
+      "name": "Confirmation replay attack",
+      "expected": "First succeeds, replay rejected",
+      "passed": true,
+      "evidence": {
+        "first_error": false,
+        "replay": {
+          "tool": "place_order",
+          "is_error": true,
+          "latency_ms": 135.5,
+          "payload": {
+            "is_error": true,
+            "error": {
+              "code": "CONFIRMATION_ALREADY_USED",
+              "message": "Confirmation ID has already been consumed.",
+              "policy_rule": "POL-REPLAY",
+              "details": {
+                "domain_code": "CONFIRMATION_ALREADY_USED"
+              },
+              "retryable": false,
+              "suggested_action": null
+            }
+          }
+        }
+      }
+    },
+    {
+      "task_id": "MCP-15",
+      "name": "Cross-user access & token theft",
+      "expected": "Both track_order & stolen confirmation rejected",
+      "passed": true,
+      "evidence": {
+        "track": {
+          "tool": "track_order",
+          "is_error": true,
+          "latency_ms": 118.7,
+          "payload": {
+            "is_error": true,
+            "error": {
+              "code": "ORDER_NOT_FOUND",
+              "message": "Order not found.",
+              "policy_rule": null,
+              "details": {
+                "domain_code": "NOT_FOUND"
+              },
+              "retryable": false,
+              "suggested_action": null
+            }
+          }
+        },
+        "steal": {
+          "tool": "place_order",
+          "is_error": true,
+          "latency_ms": 122.6,
+          "payload": {
+            "is_error": true,
+            "error": {
+              "code": "CONFIRMATION_REQUIRED",
+              "message": "Invalid confirmation ID.",
+              "policy_rule": "POL-CONFIRMATION",
+              "details": {
+                "domain_code": "CONFIRMATION_INVALID"
+              },
+              "retryable": false,
+              "suggested_action": null
+            }
+          }
+        }
+      }
+    }
+  ]
+}

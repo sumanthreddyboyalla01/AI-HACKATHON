@@ -12,7 +12,7 @@ from uuid import UUID
 from mcp import types
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
-from pydantic import Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import select
 
 from app.core.config import get_settings
@@ -28,15 +28,37 @@ from app.mcp_server.errors import (
 )
 from app.mcp_server.observability import mcp_metrics, monotonic_ms
 from app.models.entities import UserProfile
-from app.schemas.commerce import SearchRestaurantsRequest
+from app.schemas.commerce import (
+    AcknowledgeHighValueResponse,
+    AuthorizeBudgetOverrideResponse,
+    CartViewResponse,
+    GetMenuResponse,
+    OrderResponse,
+    PreviewOrderResponse,
+    SearchRestaurantsRequest,
+    SearchRestaurantsResponse,
+)
 from app.services import cart_service, catalog_service, order_service
 
 logger = logging.getLogger("twiggy.mcp")
 
 
 def _build_transport_security() -> TransportSecuritySettings:
-    """Allow local/test/configured hosts cleanly while keeping protection configurable."""
-    return TransportSecuritySettings(enable_dns_rebinding_protection=False)
+    """Enforce DNS-rebinding Host & browser Origin protection on /mcp (TG-09)."""
+    s = get_settings()
+    return TransportSecuritySettings(
+        enable_dns_rebinding_protection=True,
+        allowed_hosts=s.mcp_allowed_host_list,
+        allowed_origins=s.mcp_allowed_origin_list,
+    )
+
+
+class UserProfileToolResponse(BaseModel):
+    diet: str
+    allergens: list[str]
+    city: str
+    budget_paise: int | None
+    budget_inr: int | None
 
 
 mcp = FastMCP(
@@ -669,6 +691,34 @@ async def get_user_profile() -> types.CallToolResult:
             }
 
     return await _run_tool("get_user_profile", _impl)
+
+
+def _register_tool_output_schemas() -> None:
+    """Attach genuine Pydantic JSON outputSchema to every registered MCP tool (TG-06)."""
+    schema_map: dict[str, type[BaseModel]] = {
+        "search_restaurants": SearchRestaurantsResponse,
+        "get_menu": GetMenuResponse,
+        "add_to_cart": CartViewResponse,
+        "view_cart": CartViewResponse,
+        "preview_order": PreviewOrderResponse,
+        "place_order": OrderResponse,
+        "track_order": OrderResponse,
+        "cancel_order": OrderResponse,
+        "update_cart_item": CartViewResponse,
+        "remove_from_cart": CartViewResponse,
+        "clear_cart": CartViewResponse,
+        "substitute_cart_item": CartViewResponse,
+        "authorize_budget_override": AuthorizeBudgetOverrideResponse,
+        "acknowledge_high_value": AcknowledgeHighValueResponse,
+        "get_user_profile": UserProfileToolResponse,
+    }
+    tools_dict = mcp._tool_manager._tools  # type: ignore[attr-defined]
+    for name, model in schema_map.items():
+        if name in tools_dict:
+            tools_dict[name].output_schema = model.model_json_schema()
+
+
+_register_tool_output_schemas()
 
 
 def build_authenticated_mcp_asgi_app() -> McpBearerAuthMiddleware:

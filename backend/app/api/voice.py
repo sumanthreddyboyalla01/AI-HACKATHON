@@ -8,6 +8,9 @@ Security rules:
 - Transcripts never directly execute checkout or bypass confirmation gates.
 """
 
+import io
+import wave
+
 import httpx
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 
@@ -31,6 +34,46 @@ ALLOWED_EXTENSIONS = (".webm", ".ogg", ".wav", ".mp3", ".mpeg", ".mp4", ".m4a", 
 MAX_AUDIO_BYTES = 5 * 1024 * 1024  # 5 MB
 MAX_DURATION_SECONDS = 60.0
 WHISPER_MODEL = "whisper-large-v3-turbo"
+
+
+def _validate_audio_magic_bytes(raw: bytes, filename: str, content_type: str) -> bool:
+    """Verify actual container magic bytes so spoofed text files with .wav/.mp3 fail (TG-14)."""
+    if len(raw) < 12:
+        return False
+    # WAV: RIFF....WAVE
+    if raw[:4] == b"RIFF" and raw[8:12] == b"WAVE":
+        return True
+    # WebM / MKV (EBML)
+    if raw[:4] == b"\x1a\x45\xdf\xa3":
+        return True
+    # OGG
+    if raw[:4] == b"OggS":
+        return True
+    # FLAC
+    if raw[:4] == b"fLaC":
+        return True
+    # MP3 (ID3 tag or MPEG sync frame)
+    if raw[:3] == b"ID3" or (raw[0] == 0xFF and (raw[1] & 0xE0) == 0xE0):
+        return True
+    # MP4 / M4A (ftyp box at offset 4)
+    if raw[4:8] == b"ftyp":
+        return True
+    _ = (filename, content_type)
+    return False
+
+
+def _extract_wav_duration_seconds(raw: bytes) -> float | None:
+    if len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WAVE":
+        try:
+            with wave.open(io.BytesIO(raw), "rb") as wf:
+                rate = wf.getframerate()
+                frames = wf.getnframes()
+                if rate <= 0:
+                    return -1.0
+                return frames / float(rate)
+        except Exception:  # noqa: BLE001
+            return -1.0
+    return None
 
 
 @router.post("/transcribe")
@@ -66,6 +109,17 @@ async def transcribe_audio(
             detail="Unsupported audio format. Use webm, wav, ogg, mp3, m4a, mp4, or flac.",
         )
 
+    cl_hdr = request.headers.get("content-length")
+    if cl_hdr:
+        try:
+            if int(cl_hdr) > MAX_AUDIO_BYTES + 256 * 1024:
+                raise HTTPException(
+                    status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                    detail="Audio file exceeds the 5 MB limit.",
+                )
+        except ValueError:
+            pass
+
     raw_bytes = await file.read(MAX_AUDIO_BYTES + 1)
     if not raw_bytes:
         raise HTTPException(
@@ -76,6 +130,17 @@ async def transcribe_audio(
         raise HTTPException(
             status_code=status.HTTP_413_CONTENT_TOO_LARGE,
             detail="Audio file exceeds the 5 MB limit.",
+        )
+    if not _validate_audio_magic_bytes(raw_bytes, filename, content_type):
+        raise HTTPException(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            detail="Invalid audio file contents (magic bytes did not match supported formats).",
+        )
+    wav_dur = _extract_wav_duration_seconds(raw_bytes)
+    if wav_dur is not None and (wav_dur <= 0 or wav_dur > MAX_DURATION_SECONDS):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Audio duration must be between 1 and {int(MAX_DURATION_SECONDS)} seconds.",
         )
 
     if not settings.groq_api_key or len(settings.groq_api_key.strip()) < 10:

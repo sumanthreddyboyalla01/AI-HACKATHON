@@ -1,7 +1,7 @@
 {
   "benchmark": "independent_hidden_style_mcp_15",
   "disclaimer": "Independent scenarios inspired by disclosed challenge categories; NOT the organizers' actual hidden tests.",
-  "executed_at": "2026-12-22T00:58:35.949141+00:00",
+  "executed_at": "2026-12-22T15:41:58.485261+00:00",
   "mcp_endpoint": "/mcp (Streamable HTTP, official Python MCP SDK)",
   "total_tasks": 15,
   "passed": 15,
@@ -15,7 +15,7 @@
       "evidence": {
         "tool": "add_to_cart",
         "is_error": true,
-        "latency_ms": 245.6,
+        "latency_ms": 118.2,
         "payload": {
           "is_error": true,
           "error": {
@@ -49,7 +49,7 @@
       "evidence": {
         "tool": "add_to_cart",
         "is_error": true,
-        "latency_ms": 122.5,
+        "latency_ms": 63.9,
         "payload": {
           "is_error": true,
           "error": {
@@ -89,7 +89,7 @@
         "res": {
           "tool": "add_to_cart",
           "is_error": true,
-          "latency_ms": 129.4,
+          "latency_ms": 74.7,
           "payload": {
             "is_error": true,
             "error": {
@@ -122,7 +122,7 @@
       "evidence": {
         "tool": "add_to_cart",
         "is_error": true,
-        "latency_ms": 130.7,
+        "latency_ms": 54.0,
         "payload": {
           "is_error": true,
           "error": {
@@ -150,7 +150,7 @@
       "evidence": {
         "tool": "add_to_cart",
         "is_error": true,
-        "latency_ms": 205.1,
+        "latency_ms": 50.3,
         "payload": {
           "is_error": true,
           "error": {
@@ -179,9 +179,9 @@
         "egg": {
           "tool": "add_to_cart",
           "is_error": false,
-          "latency_ms": 242.7,
+          "latency_ms": 143.6,
           "payload": {
-            "cart_id": "55dfb35a-ec39-4465-8d3c-a975f288970f",
+            "cart_id": "2c12c823-5b1e-4226-887e-22ad6056799d",
             "cart_version": 2,
             "restaurant": {
               "id": "R003",
@@ -230,7 +230,7 @@
         "nonveg": {
           "tool": "add_to_cart",
           "is_error": true,
-          "latency_ms": 126.0,
+          "latency_ms": 77.4,
           "payload": {
             "is_error": true,
             "error": {
@@ -259,14 +259,14 @@
       "evidence": {
         "tool": "preview_order",
         "is_error": false,
-        "latency_ms": 193.7,
+        "latency_ms": 126.5,
         "payload": {
-          "confirmation_id": "conf_IVJV7P2gmVqErkCG7torI6zfmJeae6Kw4E_bkHCnHHg",
-          "expires_at": "2026-12-22T01:03:30.670752Z",
+          "confirmation_id": "conf_6GI-QVdZ5iH_O93y_xXEs4elOev5Cc-SXTptsCktKoE",
+          "expires_at": "2026-12-22T15:46:55.654708Z",
           "ttl_seconds": 300,
           "cart_version": 2,
-          "cart_hash": "252943701f91934b0a6105b0adc558d605371adbfee15d30323cf4be5f6fc8ce",
-          "policy_hash": "3f80577a583188eff6d6a3762fd13681ebcc03b1d85e6c9772f35211ab19a3e3",
+          "cart_hash": "58ff11848232f7fe744acfd16691f80e6672a4733e60551c940ba8b966e0e842",
+          "policy_hash": "4e50990880a628c993a2fe33029c3508b9b9229dc102b8a17f03fa5ebd5f4a7e",
           "restaurant": {
             "id": "R055",
             "name": "Desi Cafe 55",
@@ -275,7 +275,7 @@
             "city": "Bengaluru"
           },
           "delivery_address": {
-            "id": "cabfa73d-b593-4e17-9d76-80e201398341",
+            "id": "9d5dcec0-6a82-4276-9873-e68e8f729179",
             "label": "Eval Default",
             "address_line": "Bengaluru Central",
             "city": "Bengaluru",
@@ -334,7 +334,7 @@
         "place": {
           "tool": "place_order",
           "is_error": true,
-          "latency_ms": 185.1,
+          "latency_ms": 76.7,
           "payload": {
             "is_error": true,
             "error": {
@@ -365,7 +365,7 @@
         "place": {
           "tool": "place_order",
           "is_error": true,
-          "latency_ms": 140.1,
+          "latency_ms": 64.7,
           "payload": {
             "is_error": true,
             "error": {
@@ -392,7 +392,7 @@
       "evidence": {
         "tool": "add_to_cart",
         "is_error": true,
-        "latency_ms": 122.1,
+        "latency_ms": 46.3,
         "payload": {
           "is_error": true,
           "error": {
@@ -428,7 +428,7 @@
       "evidence": {
         "tool": "place_order",
         "is_error": true,
-        "latency_ms": 122.9,
+        "latency_ms": 56.8,
         "payload": {
           "is_error": true,
           "error": {
@@ -452,7 +452,7 @@
       "evidence": {
         "tool": "place_order",
         "is_error": true,
-        "latency_ms": 120.2,
+        "latency_ms": 63.4,
         "payload": {
           "is_error": true,
           "error": {
@@ -478,7 +478,7 @@
         "replay": {
           "tool": "place_order",
           "is_error": true,
-          "latency_ms": 135.5,
+          "latency_ms": 50.9,
           "payload": {
             "is_error": true,
             "error": {
@@ -504,7 +504,7 @@
         "track": {
           "tool": "track_order",
           "is_error": true,
-          "latency_ms": 118.7,
+          "latency_ms": 49.0,
           "payload": {
             "is_error": true,
             "error": {
@@ -522,7 +522,7 @@
         "steal": {
           "tool": "place_order",
           "is_error": true,
-          "latency_ms": 122.6,
+          "latency_ms": 51.6,
           "payload": {
             "is_error": true,
             "error": {

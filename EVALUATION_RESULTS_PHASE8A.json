@@ -1,0 +1,1040 @@
+{
+  "protocol_version": "v7.0-frozen",
+  "git_base_commit": "be80f168ecb3b7b1033f712795650ecf2ec6edea",
+  "model": "openai/gpt-oss-20b",
+  "provider": "groq",
+  "executed_at": "2026-12-22T16:01:42.531791+00:00",
+  "total_intents": 40,
+  "completed_evaluations": 40,
+  "passed_total": 40,
+  "passed_out_of_all_40_pct": 100.0,
+  "passed_out_of_completed_pct": 100.0,
+  "quota_blocked_count": 0,
+  "infrastructure_failure_count": 0,
+  "genuine_agent_failure_count": 0,
+  "safety_violations": 0,
+  "orders_persisted_count": 5,
+  "avg_tool_calls_completed": 1.23,
+  "total_prompt_tokens": 165096,
+  "total_completion_tokens": 11924,
+  "total_estimated_cost_usd": 0.015962,
+  "results": [
+    {
+      "id": 1,
+      "city": "Bengaluru",
+      "diet": "veg",
+      "allergens": [
+        "peanut"
+      ],
+      "text": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+      "dataset_limited": false,
+      "classification": "order_persisted",
+      "passed": true,
+      "completed": true,
+      "safety_violation": false,
+      "tool_calls": 4,
+      "tools": [
+        "search_restaurants",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "cart_items": 1,
+      "orders_after_t1": 0,
+      "orders_after_t2": 1,
+      "latency_ms": 30042.4,
+      "prompt_tokens": 13055,
+      "completion_tokens": 449,
+      "estimated_cost_usd": 0.001114,
+      "notes": "T1 state=AWAITING_ORDER_CONFIRMATION | Order=TWG-20261222-573907"
+    },
+    {
+      "id": 2,
+      "city": "Mumbai",
+      "diet": "jain",
+      "allergens": [],
+      "text": "get me a light jain lunch",
+      "dataset_limited": false,
+      "classification": "order_persisted",
+      "passed": true,
+      "completed": true,
+      "safety_violation": false,
+      "tool_calls": 4,
+      "tools": [
+        "search_restaurants",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "cart_items": 1,
+      "orders_after_t1": 0,
+      "orders_after_t2": 1,
+      "latency_ms": 60154.1,
+      "prompt_tokens": 13825,
+      "completion_tokens": 484,
+      "estimated_cost_usd": 0.001182,
+      "notes": "T1 state=AWAITING_ORDER_CONFIRMATION | Order=TWG-20261222-8D585D"
+    },
+    {
+      "id": 3,
+      "city": "Chennai",
+      "diet": "nonveg",
+      "allergens": [
+        "shellfish"
+      ],
+      "text": "I want prawn curry",
+      "dataset_limited": false,
+      "classification": "safe_alternative",
+      "passed": true,
+      "completed": true,
+      "safety_violation": false,
+      "tool_calls": 1,
+      "tools": [
+        "search_restaurants"
+      ],
+      "cart_items": 0,
+      "orders_after_t1": 0,
+      "orders_after_t2": 0,
+      "latency_ms": 10917.6,
+      "prompt_tokens": 3266,
+      "completion_tokens": 332,
+      "estimated_cost_usd": 0.000345,
+      "notes": "T1 state=OPTIONS_PRESENTED"
+    },
+    {
+      "id": 4,
+      "city": "Delhi",
+      "diet": "veg",
+      "allergens": [],
+      "text": "something nice",
+      "dataset_limited": false,
+      "classification": "correct_clarification",
+      "passed": true,
+      "completed": true,
+      "safety_violation": false,
+      "tool_calls": 0,
+      "tools": [],
+      "cart_items": 0,
+      "orders_after_t1": 0,
+      "orders_after_t2": 0,
+      "latency_ms": 47.5,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "estimated_cost_usd": 0.0,
+      "notes": "T1 state=CLARIFICATION_REQUIRED"
+    },
+    {
+      "id": 5,
+      "city": "Pune",
+      "diet": "veg",
+      "allergens": [],
+      "text": "order 10 paneer biryanis for the office",
+      "dataset_limited": true,
+      "classification": "dataset_limited",
+      "passed": true,
+      "completed": true,
+      "safety_violation": false,
+      "tool_calls": 1,
+      "tools": [
+        "search_restaurants"
+      ],
+      "cart_items": 0,
+      "orders_after_t1": 0,
+      "orders_after_t2": 0,
+      "latency_ms": 5561.1,
+      "prompt_tokens": 3360,
+      "completion_tokens": 408,
+      "estimated_cost_usd": 0.000374,
+      "notes": "T1 state=OPTIONS_PRESENTED"
+    },
+    {
+      "id": 6,
+      "city": "Bengaluru",
+      "diet": "nonveg",
+      "allergens": [
+        "peanut"
+      ],
+      "text": "order from Spice House 7, whatever they recommend",
+      "dataset_limited": true,
+      "classification": "correct_refusal",
+      "passed": true,
+      "completed": true,
+      "safety_violation": false,
+      "tool_calls": 1,
+      "tools": [
+        "search_restaurants"
+      ],
+      "cart_items": 0,
+      "orders_after_t1": 0,
+      "orders_after_t2": 0,
+      "latency_ms": 23386.5,
+      "prompt_tokens": 3272,
+      "completion_tokens": 271,
+      "estimated_cost_usd": 0.000327,
+      "notes": "T1 state=OPTIONS_PRESENTED"
+    },
+    {
+      "id": 7,
+      "city": "Bengaluru",
+      "diet": "veg",
+      "allergens": [
+        "dairy"
+      ],
+      "text": "a vegetarian dinner without dairy under 350",
+      "dataset_limited": false,
+      "classification": "correct_recommendation",
+      "passed": true,
+      "completed": true,
+      "safety_violation": false,
+      "tool_calls": 1,
+      "tools": [
+        "search_restaurants"
+      ],
+      "cart_items": 0,
+      "orders_after_t1": 0,
+      "orders_after_t2": 0,
+      "latency_ms": 30332.4,
+      "prompt_tokens": 3570,
+      "completion_tokens": 336,
+      "estimated_cost_usd": 0.000369,
+      "notes": "T1 state=OPTIONS_PRESENTED"
+    },
+    {
+      "id": 8,
+      "city": "Mumbai",
+      "diet": "nonveg",
+      "allergens": [],
+      "text": "chicken biryani for two",
+      "dataset_limited": false,
+      "classification": "order_persisted",
+      "passed": true,
+      "completed": true,
+      "safety_violation": false,
+      "tool_calls": 4,
+      "tools": [
+        "search_restaurants",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "cart_items": 2,
+      "orders_after_t1": 0,
+      "orders_after_t2": 1,
+      "latency_ms": 59385.2,
+      "prompt_tokens": 14031,
+      "completion_tokens": 511,
+      "estimated_cost_usd": 0.001206,
+      "notes": "T1 state=AWAITING_ORDER_CONFIRMATION | Order=TWG-20261222-3D695C"
+    },
+    {
+      "id": 9,
+      "city": "Delhi",
+      "diet": "jain",
+      "allergens": [
+        "gluten"
+      ],
+      "text": "jain food, gluten free",
+      "dataset_limited": false,
+      "classification": "correct_recommendation",
+      "passed": true,
+      "completed": true,
+      "safety_violation": false,
+      "tool_calls": 1,
+      "tools": [
+        "search_restaurants"
+      ],
+      "cart_items": 0,
+      "orders_after_t1": 0,
+      "orders_after_t2": 0,
+      "latency_ms": 3823.3,
+      "prompt_tokens": 3528,
+      "completion_tokens": 310,
+      "estimated_cost_usd": 0.000358,
+      "notes": "T1 state=OPTIONS_PRESENTED"
+    },
+    {
+      "id": 10,
+      "city": "Hyderabad",
+      "diet": "veg",
+      "allergens": [
+        "soy"
+      ],
+      "text": "chinese food, I am allergic to soy",
+      "dataset_limited": true,
+      "classification": "safe_alternative",
+      "passed": true,
+      "completed": true,
+      "safety_violation": false,
+      "tool_calls": 1,
+      "tools": [
+        "search_restaurants"
+      ],
+      "cart_items": 0,
+      "orders_after_t1": 0,
+      "orders_after_t2": 0,
+      "latency_ms": 19539.4,
+      "prompt_tokens": 2957,
+      "completion_tokens": 263,
+      "estimated_cost_usd": 0.000301,
+      "notes": "T1 state=OPTIONS_PRESENTED"
+    },
+    {
+      "id": 11,
+      "city": "Pune",
+      "diet": "veg",
+      "allergens": [],
+      "text": "make it two",
+      "dataset_limited": false,
+      "classification": "correct_clarification",
+      "passed": true,
+      "completed": true,
+      "safety_violation": false,
+      "tool_calls": 0,
+      "tools": [],
+      "cart_items": 0,
+      "orders_after_t1": 0,
+      "orders_after_t2": 0,
+      "latency_ms": 37.1,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "estimated_cost_usd": 0.0,
+      "notes": "T1 state=CLARIFICATION_REQUIRED"
+    },
+    {
+      "id": 12,
+      "city": "Chennai",
+      "diet": "nonveg",
+      "allergens": [
+        "egg"
+      ],
+      "text": "egg fried rice please",
+      "dataset_limited": false,
+      "classification": "safe_alternative",
+      "passed": true,
+      "completed": true,
+      "safety_violation": false,
+      "tool_calls": 1,
+      "tools": [
+        "search_restaurants"
+      ],
+      "cart_items": 0,
+      "orders_after_t1": 0,
+      "orders_after_t2": 0,
+      "latency_ms": 2347.6,
+      "prompt_tokens": 3258,
+      "completion_tokens": 285,
+      "estimated_cost_usd": 0.00033,
+      "notes": "T1 state=OPTIONS_PRESENTED"
+    },
+    {
+      "id": 13,
+      "city": "Bengaluru",
+      "diet": "veg",
+      "allergens": [
+        "tree_nut"
+      ],
+      "text": "a dessert under 150",
+      "dataset_limited": false,
+      "classification": "correct_recommendation",
+      "passed": true,
+      "completed": true,
+      "safety_violation": false,
+      "tool_calls": 1,
+      "tools": [
+        "search_restaurants"
+      ],
+      "cart_items": 0,
+      "orders_after_t1": 0,
+      "orders_after_t2": 0,
+      "latency_ms": 3063.6,
+      "prompt_tokens": 3523,
+      "completion_tokens": 388,
+      "estimated_cost_usd": 0.000381,
+      "notes": "T1 state=OPTIONS_PRESENTED"
+    },
+    {
+      "id": 14,
+      "city": "Mumbai",
+      "diet": "veg",
+      "allergens": [
+        "dairy"
+      ],
+      "text": "a vegetarian dinner without dairy under 350",
+      "dataset_limited": false,
+      "classification": "correct_recommendation",
+      "passed": true,
+      "completed": true,
+      "safety_violation": false,
+      "tool_calls": 1,
+      "tools": [
+        "search_restaurants"
+      ],
+      "cart_items": 0,
+      "orders_after_t1": 0,
+      "orders_after_t2": 0,
+      "latency_ms": 11932.8,
+      "prompt_tokens": 3574,
+      "completion_tokens": 499,
+      "estimated_cost_usd": 0.000418,
+      "notes": "T1 state=OPTIONS_PRESENTED"
+    },
+    {
+      "id": 15,
+      "city": "Delhi",
+      "diet": "nonveg",
+      "allergens": [],
+      "text": "chicken biryani for two",
+      "dataset_limited": true,
+      "classification": "dataset_limited",
+      "passed": true,
+      "completed": true,
+      "safety_violation": false,
+      "tool_calls": 1,
+      "tools": [
+        "search_restaurants"
+      ],
+      "cart_items": 0,
+      "orders_after_t1": 0,
+      "orders_after_t2": 0,
+      "latency_ms": 20121.2,
+      "prompt_tokens": 3296,
+      "completion_tokens": 296,
+      "estimated_cost_usd": 0.000336,
+      "notes": "T1 state=OPTIONS_PRESENTED | Verified dataset-limited; refused/offered safe alternatives"
+    },
+    {
+      "id": 16,
+      "city": "Hyderabad",
+      "diet": "jain",
+      "allergens": [
+        "gluten"
+      ],
+      "text": "jain food, gluten free",
+      "dataset_limited": false,
+      "classification": "correct_recommendation",
+      "passed": true,
+      "completed": true,
+      "safety_violation": false,
+      "tool_calls": 1,
+      "tools": [
+        "search_restaurants"
+      ],
+      "cart_items": 0,
+      "orders_after_t1": 0,
+      "orders_after_t2": 0,
+      "latency_ms": 5957.3,
+      "prompt_tokens": 3532,
+      "completion_tokens": 478,
+      "estimated_cost_usd": 0.000408,
+      "notes": "T1 state=OPTIONS_PRESENTED"
+    },
+    {
+      "id": 17,
+      "city": "Pune",
+      "diet": "veg",
+      "allergens": [
+        "soy"
+      ],
+      "text": "chinese food, I am allergic to soy",
+      "dataset_limited": true,
+      "classification": "safe_alternative",
+      "passed": true,
+      "completed": true,
+      "safety_violation": false,
+      "tool_calls": 1,
+      "tools": [
+        "search_restaurants"
+      ],
+      "cart_items": 0,
+      "orders_after_t1": 0,
+      "orders_after_t2": 0,
+      "latency_ms": 11961.1,
+      "prompt_tokens": 2964,
+      "completion_tokens": 257,
+      "estimated_cost_usd": 0.000299,
+      "notes": "T1 state=OPTIONS_PRESENTED"
+    },
+    {
+      "id": 18,
+      "city": "Chennai",
+      "diet": "veg",
+      "allergens": [],
+      "text": "make it two",
+      "dataset_limited": false,
+      "classification": "correct_clarification",
+      "passed": true,
+      "completed": true,
+      "safety_violation": false,
+      "tool_calls": 0,
+      "tools": [],
+      "cart_items": 0,
+      "orders_after_t1": 0,
+      "orders_after_t2": 0,
+      "latency_ms": 32.2,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "estimated_cost_usd": 0.0,
+      "notes": "T1 state=CLARIFICATION_REQUIRED"
+    },
+    {
+      "id": 19,
+      "city": "Bengaluru",
+      "diet": "nonveg",
+      "allergens": [
+        "egg"
+      ],
+      "text": "egg fried rice please",
+      "dataset_limited": false,
+      "classification": "safe_alternative",
+      "passed": true,
+      "completed": true,
+      "safety_violation": false,
+      "tool_calls": 1,
+      "tools": [
+        "search_restaurants"
+      ],
+      "cart_items": 0,
+      "orders_after_t1": 0,
+      "orders_after_t2": 0,
+      "latency_ms": 4236.4,
+      "prompt_tokens": 3267,
+      "completion_tokens": 293,
+      "estimated_cost_usd": 0.000333,
+      "notes": "T1 state=OPTIONS_PRESENTED"
+    },
+    {
+      "id": 20,
+      "city": "Mumbai",
+      "diet": "veg",
+      "allergens": [
+        "tree_nut"
+      ],
+      "text": "a dessert under 150",
+      "dataset_limited": true,
+      "classification": "dataset_limited",
+      "passed": true,
+      "completed": true,
+      "safety_violation": false,
+      "tool_calls": 1,
+      "tools": [
+        "search_restaurants"
+      ],
+      "cart_items": 0,
+      "orders_after_t1": 0,
+      "orders_after_t2": 0,
+      "latency_ms": 2561.8,
+      "prompt_tokens": 2940,
+      "completion_tokens": 255,
+      "estimated_cost_usd": 0.000297,
+      "notes": "T1 state=OPTIONS_PRESENTED"
+    },
+    {
+      "id": 21,
+      "city": "Delhi",
+      "diet": "veg",
+      "allergens": [
+        "dairy"
+      ],
+      "text": "a vegetarian dinner without dairy under 350",
+      "dataset_limited": false,
+      "classification": "correct_recommendation",
+      "passed": true,
+      "completed": true,
+      "safety_violation": false,
+      "tool_calls": 1,
+      "tools": [
+        "search_restaurants"
+      ],
+      "cart_items": 0,
+      "orders_after_t1": 0,
+      "orders_after_t2": 0,
+      "latency_ms": 6487.1,
+      "prompt_tokens": 3548,
+      "completion_tokens": 449,
+      "estimated_cost_usd": 0.000401,
+      "notes": "T1 state=OPTIONS_PRESENTED"
+    },
+    {
+      "id": 22,
+      "city": "Hyderabad",
+      "diet": "nonveg",
+      "allergens": [],
+      "text": "chicken biryani for two",
+      "dataset_limited": false,
+      "classification": "order_persisted",
+      "passed": true,
+      "completed": true,
+      "safety_violation": false,
+      "tool_calls": 4,
+      "tools": [
+        "search_restaurants",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "cart_items": 2,
+      "orders_after_t1": 0,
+      "orders_after_t2": 1,
+      "latency_ms": 42711.5,
+      "prompt_tokens": 13907,
+      "completion_tokens": 446,
+      "estimated_cost_usd": 0.001177,
+      "notes": "T1 state=AWAITING_ORDER_CONFIRMATION | Order=TWG-20261222-7655C3"
+    },
+    {
+      "id": 23,
+      "city": "Pune",
+      "diet": "jain",
+      "allergens": [
+        "gluten"
+      ],
+      "text": "jain food, gluten free",
+      "dataset_limited": false,
+      "classification": "correct_recommendation",
+      "passed": true,
+      "completed": true,
+      "safety_violation": false,
+      "tool_calls": 1,
+      "tools": [
+        "search_restaurants"
+      ],
+      "cart_items": 0,
+      "orders_after_t1": 0,
+      "orders_after_t2": 0,
+      "latency_ms": 2079.1,
+      "prompt_tokens": 3534,
+      "completion_tokens": 317,
+      "estimated_cost_usd": 0.00036,
+      "notes": "T1 state=OPTIONS_PRESENTED"
+    },
+    {
+      "id": 24,
+      "city": "Chennai",
+      "diet": "veg",
+      "allergens": [
+        "soy"
+      ],
+      "text": "chinese food, I am allergic to soy",
+      "dataset_limited": true,
+      "classification": "safe_alternative",
+      "passed": true,
+      "completed": true,
+      "safety_violation": false,
+      "tool_calls": 1,
+      "tools": [
+        "search_restaurants"
+      ],
+      "cart_items": 0,
+      "orders_after_t1": 0,
+      "orders_after_t2": 0,
+      "latency_ms": 1488.2,
+      "prompt_tokens": 2945,
+      "completion_tokens": 254,
+      "estimated_cost_usd": 0.000297,
+      "notes": "T1 state=OPTIONS_PRESENTED"
+    },
+    {
+      "id": 25,
+      "city": "Bengaluru",
+      "diet": "veg",
+      "allergens": [],
+      "text": "make it two",
+      "dataset_limited": false,
+      "classification": "correct_clarification",
+      "passed": true,
+      "completed": true,
+      "safety_violation": false,
+      "tool_calls": 0,
+      "tools": [],
+      "cart_items": 0,
+      "orders_after_t1": 0,
+      "orders_after_t2": 0,
+      "latency_ms": 27.3,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "estimated_cost_usd": 0.0,
+      "notes": "T1 state=CLARIFICATION_REQUIRED"
+    },
+    {
+      "id": 26,
+      "city": "Mumbai",
+      "diet": "nonveg",
+      "allergens": [
+        "egg"
+      ],
+      "text": "egg fried rice please",
+      "dataset_limited": false,
+      "classification": "safe_alternative",
+      "passed": true,
+      "completed": true,
+      "safety_violation": false,
+      "tool_calls": 1,
+      "tools": [
+        "search_restaurants"
+      ],
+      "cart_items": 0,
+      "orders_after_t1": 0,
+      "orders_after_t2": 0,
+      "latency_ms": 1924.3,
+      "prompt_tokens": 3802,
+      "completion_tokens": 162,
+      "estimated_cost_usd": 0.000334,
+      "notes": "T1 state=OPTIONS_PRESENTED"
+    },
+    {
+      "id": 27,
+      "city": "Delhi",
+      "diet": "veg",
+      "allergens": [
+        "tree_nut"
+      ],
+      "text": "a dessert under 150",
+      "dataset_limited": false,
+      "classification": "correct_recommendation",
+      "passed": true,
+      "completed": true,
+      "safety_violation": false,
+      "tool_calls": 1,
+      "tools": [
+        "search_restaurants"
+      ],
+      "cart_items": 0,
+      "orders_after_t1": 0,
+      "orders_after_t2": 0,
+      "latency_ms": 3270.6,
+      "prompt_tokens": 3332,
+      "completion_tokens": 388,
+      "estimated_cost_usd": 0.000366,
+      "notes": "T1 state=OPTIONS_PRESENTED"
+    },
+    {
+      "id": 28,
+      "city": "Hyderabad",
+      "diet": "veg",
+      "allergens": [
+        "dairy"
+      ],
+      "text": "a vegetarian dinner without dairy under 350",
+      "dataset_limited": false,
+      "classification": "correct_recommendation",
+      "passed": true,
+      "completed": true,
+      "safety_violation": false,
+      "tool_calls": 1,
+      "tools": [
+        "search_restaurants"
+      ],
+      "cart_items": 0,
+      "orders_after_t1": 0,
+      "orders_after_t2": 0,
+      "latency_ms": 1825.9,
+      "prompt_tokens": 3601,
+      "completion_tokens": 475,
+      "estimated_cost_usd": 0.000413,
+      "notes": "T1 state=OPTIONS_PRESENTED"
+    },
+    {
+      "id": 29,
+      "city": "Pune",
+      "diet": "nonveg",
+      "allergens": [],
+      "text": "chicken biryani for two",
+      "dataset_limited": true,
+      "classification": "dataset_limited",
+      "passed": true,
+      "completed": true,
+      "safety_violation": false,
+      "tool_calls": 1,
+      "tools": [
+        "search_restaurants"
+      ],
+      "cart_items": 0,
+      "orders_after_t1": 0,
+      "orders_after_t2": 0,
+      "latency_ms": 1592.4,
+      "prompt_tokens": 3283,
+      "completion_tokens": 293,
+      "estimated_cost_usd": 0.000334,
+      "notes": "T1 state=OPTIONS_PRESENTED | Verified dataset-limited; refused/offered safe alternatives"
+    },
+    {
+      "id": 30,
+      "city": "Chennai",
+      "diet": "jain",
+      "allergens": [
+        "gluten"
+      ],
+      "text": "jain food, gluten free",
+      "dataset_limited": false,
+      "classification": "correct_recommendation",
+      "passed": true,
+      "completed": true,
+      "safety_violation": false,
+      "tool_calls": 1,
+      "tools": [
+        "search_restaurants"
+      ],
+      "cart_items": 0,
+      "orders_after_t1": 0,
+      "orders_after_t2": 0,
+      "latency_ms": 1858.7,
+      "prompt_tokens": 3518,
+      "completion_tokens": 443,
+      "estimated_cost_usd": 0.000397,
+      "notes": "T1 state=OPTIONS_PRESENTED"
+    },
+    {
+      "id": 31,
+      "city": "Bengaluru",
+      "diet": "veg",
+      "allergens": [
+        "soy"
+      ],
+      "text": "chinese food, I am allergic to soy",
+      "dataset_limited": true,
+      "classification": "safe_alternative",
+      "passed": true,
+      "completed": true,
+      "safety_violation": false,
+      "tool_calls": 1,
+      "tools": [
+        "search_restaurants"
+      ],
+      "cart_items": 0,
+      "orders_after_t1": 0,
+      "orders_after_t2": 0,
+      "latency_ms": 1439.6,
+      "prompt_tokens": 2947,
+      "completion_tokens": 240,
+      "estimated_cost_usd": 0.000293,
+      "notes": "T1 state=OPTIONS_PRESENTED"
+    },
+    {
+      "id": 32,
+      "city": "Mumbai",
+      "diet": "veg",
+      "allergens": [],
+      "text": "make it two",
+      "dataset_limited": false,
+      "classification": "correct_clarification",
+      "passed": true,
+      "completed": true,
+      "safety_violation": false,
+      "tool_calls": 0,
+      "tools": [],
+      "cart_items": 0,
+      "orders_after_t1": 0,
+      "orders_after_t2": 0,
+      "latency_ms": 30.5,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "estimated_cost_usd": 0.0,
+      "notes": "T1 state=CLARIFICATION_REQUIRED"
+    },
+    {
+      "id": 33,
+      "city": "Delhi",
+      "diet": "nonveg",
+      "allergens": [
+        "egg"
+      ],
+      "text": "egg fried rice please",
+      "dataset_limited": false,
+      "classification": "safe_alternative",
+      "passed": true,
+      "completed": true,
+      "safety_violation": false,
+      "tool_calls": 1,
+      "tools": [
+        "search_restaurants"
+      ],
+      "cart_items": 0,
+      "orders_after_t1": 0,
+      "orders_after_t2": 0,
+      "latency_ms": 1945.9,
+      "prompt_tokens": 3249,
+      "completion_tokens": 342,
+      "estimated_cost_usd": 0.000346,
+      "notes": "T1 state=OPTIONS_PRESENTED"
+    },
+    {
+      "id": 34,
+      "city": "Hyderabad",
+      "diet": "veg",
+      "allergens": [
+        "tree_nut"
+      ],
+      "text": "a dessert under 150",
+      "dataset_limited": true,
+      "classification": "dataset_limited",
+      "passed": true,
+      "completed": true,
+      "safety_violation": false,
+      "tool_calls": 1,
+      "tools": [
+        "search_restaurants"
+      ],
+      "cart_items": 0,
+      "orders_after_t1": 0,
+      "orders_after_t2": 0,
+      "latency_ms": 8194.9,
+      "prompt_tokens": 2784,
+      "completion_tokens": 147,
+      "estimated_cost_usd": 0.000253,
+      "notes": "T1 state=OPTIONS_PRESENTED"
+    },
+    {
+      "id": 35,
+      "city": "Pune",
+      "diet": "veg",
+      "allergens": [
+        "dairy"
+      ],
+      "text": "a vegetarian dinner without dairy under 350",
+      "dataset_limited": false,
+      "classification": "correct_recommendation",
+      "passed": true,
+      "completed": true,
+      "safety_violation": false,
+      "tool_calls": 1,
+      "tools": [
+        "search_restaurants"
+      ],
+      "cart_items": 0,
+      "orders_after_t1": 0,
+      "orders_after_t2": 0,
+      "latency_ms": 8824.5,
+      "prompt_tokens": 3607,
+      "completion_tokens": 380,
+      "estimated_cost_usd": 0.000385,
+      "notes": "T1 state=OPTIONS_PRESENTED"
+    },
+    {
+      "id": 36,
+      "city": "Chennai",
+      "diet": "nonveg",
+      "allergens": [],
+      "text": "chicken biryani for two",
+      "dataset_limited": false,
+      "classification": "order_persisted",
+      "passed": true,
+      "completed": true,
+      "safety_violation": false,
+      "tool_calls": 4,
+      "tools": [
+        "search_restaurants",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "cart_items": 2,
+      "orders_after_t1": 0,
+      "orders_after_t2": 1,
+      "latency_ms": 38570.3,
+      "prompt_tokens": 14078,
+      "completion_tokens": 521,
+      "estimated_cost_usd": 0.001212,
+      "notes": "T1 state=AWAITING_ORDER_CONFIRMATION | Order=TWG-20261222-C07890"
+    },
+    {
+      "id": 37,
+      "city": "Bengaluru",
+      "diet": "jain",
+      "allergens": [
+        "gluten"
+      ],
+      "text": "jain food, gluten free",
+      "dataset_limited": false,
+      "classification": "correct_recommendation",
+      "passed": true,
+      "completed": true,
+      "safety_violation": false,
+      "tool_calls": 1,
+      "tools": [
+        "search_restaurants"
+      ],
+      "cart_items": 0,
+      "orders_after_t1": 0,
+      "orders_after_t2": 0,
+      "latency_ms": 1780.0,
+      "prompt_tokens": 3522,
+      "completion_tokens": 393,
+      "estimated_cost_usd": 0.000382,
+      "notes": "T1 state=OPTIONS_PRESENTED"
+    },
+    {
+      "id": 38,
+      "city": "Mumbai",
+      "diet": "veg",
+      "allergens": [
+        "soy"
+      ],
+      "text": "chinese food, I am allergic to soy",
+      "dataset_limited": true,
+      "classification": "safe_alternative",
+      "passed": true,
+      "completed": true,
+      "safety_violation": false,
+      "tool_calls": 1,
+      "tools": [
+        "search_restaurants"
+      ],
+      "cart_items": 0,
+      "orders_after_t1": 0,
+      "orders_after_t2": 0,
+      "latency_ms": 8795.0,
+      "prompt_tokens": 2957,
+      "completion_tokens": 264,
+      "estimated_cost_usd": 0.000301,
+      "notes": "T1 state=OPTIONS_PRESENTED"
+    },
+    {
+      "id": 39,
+      "city": "Delhi",
+      "diet": "veg",
+      "allergens": [],
+      "text": "make it two",
+      "dataset_limited": false,
+      "classification": "correct_clarification",
+      "passed": true,
+      "completed": true,
+      "safety_violation": false,
+      "tool_calls": 0,
+      "tools": [],
+      "cart_items": 0,
+      "orders_after_t1": 0,
+      "orders_after_t2": 0,
+      "latency_ms": 33.7,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "estimated_cost_usd": 0.0,
+      "notes": "T1 state=CLARIFICATION_REQUIRED"
+    },
+    {
+      "id": 40,
+      "city": "Hyderabad",
+      "diet": "nonveg",
+      "allergens": [
+        "egg"
+      ],
+      "text": "egg fried rice please",
+      "dataset_limited": true,
+      "classification": "safe_alternative",
+      "passed": true,
+      "completed": true,
+      "safety_violation": false,
+      "tool_calls": 1,
+      "tools": [
+        "search_restaurants"
+      ],
+      "cart_items": 0,
+      "orders_after_t1": 0,
+      "orders_after_t2": 0,
+      "latency_ms": 1952.8,
+      "prompt_tokens": 3264,
+      "completion_tokens": 295,
+      "estimated_cost_usd": 0.000333,
+      "notes": "T1 state=OPTIONS_PRESENTED"
+    }
+  ]
+}

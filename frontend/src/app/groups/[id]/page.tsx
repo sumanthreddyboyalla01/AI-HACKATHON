@@ -485,26 +485,42 @@ export default function GroupDetailPage() {
             </p>
           ) : (
             <div className="mt-4 divide-y divide-[var(--border)]">
-              {menu?.dishes.slice(0, 20).map((d) => (
-                <div key={d.id} className="flex items-center justify-between gap-3 py-3 text-sm">
-                  <div className="min-w-0">
-                    <p className="truncate font-medium text-[var(--ink)]">{d.name}</p>
-                    <p className="text-xs text-[var(--ink-muted)]">
-                      {d.veg_type}
-                      {d.jain_friendly ? " · Jain" : ""} · Spice {d.spice_level}/5 ·{" "}
-                      {formatInrFromPaise(d.price_paise)}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void addItem(d.id)}
-                    className="shrink-0 rounded-md border border-[var(--border-strong)] bg-[var(--bg)] px-3 py-1.5 text-xs font-medium hover:border-[var(--accent)] hover:text-[var(--accent)] disabled:opacity-40"
-                  >
-                    Add
-                  </button>
-                </div>
-              ))}
+              {menu?.dishes
+                .slice(0, 20)
+                .map((d) => {
+                  const blocked = !d.orderable;
+                  return (
+                    <div
+                      key={d.id}
+                      className={`flex items-center justify-between gap-3 py-3 text-sm ${
+                        blocked ? "opacity-60" : ""
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate font-medium text-[var(--ink)]">{d.name}</p>
+                        <p className="text-xs text-[var(--ink-muted)]">
+                          {d.veg_type}
+                          {d.jain_friendly ? " · Jain" : ""} · Spice {d.spice_level}/5 ·{" "}
+                          {formatInrFromPaise(d.price_paise)}
+                          {blocked ? " · Restricted by safety policy" : ""}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={busy || blocked}
+                        title={
+                          blocked
+                            ? "Excluded by your dietary or allergen safety policy"
+                            : `Add ${d.name}`
+                        }
+                        onClick={() => void addItem(d.id)}
+                        className="shrink-0 rounded-md border border-[var(--border-strong)] bg-[var(--bg)] px-3 py-1.5 text-xs font-medium hover:border-[var(--accent)] hover:text-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        {blocked ? "Blocked" : "Add"}
+                      </button>
+                    </div>
+                  );
+                })}
             </div>
           )}
         </section>

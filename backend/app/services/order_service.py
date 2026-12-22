@@ -54,11 +54,12 @@ from app.services.eta import estimate_eta
 from app.services.policy_engine import (
     assert_dish_orderable,
     assert_restaurant_open,
+    assert_serviceable_city,
     compute_canonical_subtotal_paise,
     compute_cart_hash,
-    compute_effective_budget_paise,
     compute_policy_hash,
     evaluate_dish_safety,
+    resolve_effective_cart_constraints,
 )
 
 # Strict legal state-machine transitions
@@ -259,6 +260,24 @@ async def preview_order(
             http_status=404,
             policy_rule="POL-OWNERSHIP",
         )
+    assert_serviceable_city(
+        restaurant_id=restaurant.id,
+        restaurant_name=restaurant.name,
+        restaurant_city=restaurant.city,
+        delivery_city=addr.city,
+    )
+
+    eff_diet, eff_allergens, effective_budget_paise, max_eta_limit = (
+        resolve_effective_cart_constraints(
+            profile_diet=profile.diet,
+            profile_allergens=list(profile.allergens),
+            profile_budget_paise=profile.budget_paise,
+            cart_policy=cart.effective_policy_json,
+            per_order_limit_paise=(
+                per_order_budget_inr * 100 if per_order_budget_inr is not None else None
+            ),
+        )
+    )
 
     items_snapshot: list[dict] = []
     item_views: list[CartItemView] = []
@@ -285,8 +304,8 @@ async def preview_order(
             dish_jain_friendly=dish.jain_friendly,
             dish_raw_allergens=list(dish.allergens),
             dish_inferred_allergens=list(meta.inferred_potential_allergens) if meta else None,
-            user_diet=profile.diet,
-            user_allergens=list(profile.allergens),
+            user_diet=eff_diet,
+            user_allergens=eff_allergens,
             restaurant_id=restaurant.id,
             restaurant_name=restaurant.name,
             restaurant_is_open=restaurant.is_open,
@@ -298,8 +317,8 @@ async def preview_order(
             dish_raw_allergens=list(dish.allergens),
             dish_inferred_allergens=list(meta.inferred_potential_allergens) if meta else None,
             dish_advisory_notes=list(meta.advisory_notes) if meta else None,
-            user_diet=profile.diet,
-            user_allergens=list(profile.allergens),
+            user_diet=eff_diet,
+            user_allergens=eff_allergens,
             restaurant_is_open=restaurant.is_open,
         )
         line_paise = dish.price_paise * ci.quantity
@@ -333,12 +352,6 @@ async def preview_order(
         )
 
     subtotal_paise = compute_canonical_subtotal_paise(price_qty_pairs)
-    effective_budget_paise = compute_effective_budget_paise(
-        profile_budget_paise=profile.budget_paise,
-        per_order_limit_paise=(
-            per_order_budget_inr * 100 if per_order_budget_inr is not None else None
-        ),
-    )
     requires_budget_override = (
         effective_budget_paise is not None and subtotal_paise > effective_budget_paise
     )
@@ -354,6 +367,15 @@ async def preview_order(
         speed_kmh=settings.simulated_travel_speed_kmh,
         min_travel_minutes=settings.simulated_min_travel_minutes,
     )
+    if max_eta_limit is not None and eta.eta_minutes > max_eta_limit:
+        raise CommerceError(
+            ErrorCode.ETA_EXCEEDED,
+            f"Estimated delivery time ({eta.eta_minutes} min) exceeds your requested limit "
+            f"({max_eta_limit} min).",
+            http_status=400,
+            policy_rule="POL-ETA",
+            details={"eta_minutes": eta.eta_minutes, "max_eta_minutes": max_eta_limit},
+        )
 
     cart_hash = compute_cart_hash(
         user_id=user_id,
@@ -366,12 +388,14 @@ async def preview_order(
         total_paise=subtotal_paise,
     )
     policy_hash = compute_policy_hash(
-        user_diet=profile.diet,
-        user_allergens=list(profile.allergens),
+        user_diet=eff_diet,
+        user_allergens=eff_allergens,
         effective_budget_paise=effective_budget_paise,
         address_city=addr.city,
         address_lat=addr.lat,
         address_lng=addr.lng,
+        max_eta_minutes=max_eta_limit,
+        policy_version=cart.policy_version,
     )
 
     now = utc_now()
@@ -409,6 +433,7 @@ async def preview_order(
         expires_at=expires_at,
     )
     db.add(conf)
+    await db.flush()
 
     additional_requirements: list[str] = []
     if requires_budget_override:
@@ -428,7 +453,7 @@ async def preview_order(
         user_id=user_id,
         action="order.preview",
         resource_type="order_confirmation",
-        resource_id=conf_token,
+        resource_id=str(conf.id),
         outcome="ALLOW",
         details={
             "total_paise": subtotal_paise,
@@ -548,7 +573,7 @@ async def authorize_budget_override(
         user_id=user_id,
         action="order.budget_override_authorized",
         resource_type="order_confirmation",
-        resource_id=confirmation_id,
+        resource_id=str(conf.id),
         outcome="ALLOW",
         details={
             "order_total_paise": conf.total_paise,
@@ -619,7 +644,7 @@ async def acknowledge_high_value(
         user_id=user_id,
         action="order.high_value_acknowledged",
         resource_type="order_confirmation",
-        resource_id=confirmation_id,
+        resource_id=str(conf.id),
         outcome="ALLOW",
         details={"total_paise": conf.total_paise},
     )
@@ -678,6 +703,13 @@ async def place_order(
             "Invalid confirmation ID.",
             http_status=404,
             policy_rule="POL-CONFIRMATION",
+        )
+    if conf.confirmation_scope != "personal":
+        raise CommerceError(
+            ErrorCode.CONFIRMATION_INVALID,
+            "Group confirmation tokens cannot be redeemed on personal checkout.",
+            http_status=403,
+            policy_rule="POL-CONFIRMATION-SCOPE",
         )
     if conf.consumed_at is not None:
         raise CommerceError(
@@ -762,6 +794,22 @@ async def place_order(
             http_status=409,
             policy_rule="POL-OWNERSHIP",
         )
+    assert_serviceable_city(
+        restaurant_id=restaurant.id,
+        restaurant_name=restaurant.name,
+        restaurant_city=restaurant.city,
+        delivery_city=addr.city,
+    )
+
+    eff_diet, eff_allergens, current_effective_budget, max_eta_limit = (
+        resolve_effective_cart_constraints(
+            profile_diet=profile.diet,
+            profile_allergens=list(profile.allergens),
+            profile_budget_paise=profile.budget_paise,
+            cart_policy=cart.effective_policy_json,
+            per_order_limit_paise=conf.effective_budget_paise,
+        )
+    )
 
     # Revalidate every item against CURRENT diet, allergens (incl. supplementary), and price!
     live_snapshot: list[dict] = []
@@ -781,8 +829,8 @@ async def place_order(
             dish_jain_friendly=dish.jain_friendly,
             dish_raw_allergens=list(dish.allergens),
             dish_inferred_allergens=list(meta.inferred_potential_allergens) if meta else None,
-            user_diet=profile.diet,
-            user_allergens=list(profile.allergens),
+            user_diet=eff_diet,
+            user_allergens=eff_allergens,
             restaurant_id=restaurant.id,
             restaurant_name=restaurant.name,
             restaurant_is_open=restaurant.is_open,
@@ -828,18 +876,16 @@ async def place_order(
             policy_rule="POL-CONFIRMATION",
         )
 
-    # Revalidate policy hash (profile diet/allergens/budget & address coordinates)
-    current_effective_budget = compute_effective_budget_paise(
-        profile_budget_paise=profile.budget_paise,
-        per_order_limit_paise=conf.effective_budget_paise,
-    )
+    # Revalidate policy hash (profile + persisted request policy, budget, ETA & address)
     live_policy_hash = compute_policy_hash(
-        user_diet=profile.diet,
-        user_allergens=list(profile.allergens),
+        user_diet=eff_diet,
+        user_allergens=eff_allergens,
         effective_budget_paise=current_effective_budget,
         address_city=addr.city,
         address_lat=addr.lat,
         address_lng=addr.lng,
+        max_eta_minutes=max_eta_limit,
+        policy_version=cart.policy_version,
     )
     if conf.policy_hash and not hmac.compare_digest(live_policy_hash, conf.policy_hash):
         raise CommerceError(
@@ -989,6 +1035,8 @@ async def place_order(
     # Clear cart and increment version atomically in same transaction
     await db.execute(delete(CartItem).where(CartItem.cart_id == cart.id))
     cart.restaurant_id = None
+    cart.effective_policy_json = {}
+    cart.policy_version += 1
     cart.version += 1
     cart.updated_at = now
 

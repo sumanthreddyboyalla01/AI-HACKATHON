@@ -9,15 +9,11 @@ WORKDIR /app
 # Install uv for deterministic lock-file installs
 COPY --from=ghcr.io/astral-sh/uv:0.7.12 /uv /bin/uv
 
-# Copy dependency specs first for cache efficiency
-COPY backend/pyproject.toml backend/uv.lock* /app/backend/
+# Copy dependency lock first for cache efficiency
+COPY backend/pyproject.toml backend/requirements.lock.txt backend/uv.lock* /app/backend/
 
 WORKDIR /app/backend
-RUN if [ -f uv.lock ]; then \
-        uv sync --frozen --no-dev; \
-    else \
-        uv pip install --system --no-cache .; \
-    fi
+RUN uv pip install --system --no-cache -r requirements.lock.txt
 
 WORKDIR /app
 COPY alembic.ini /app/alembic.ini
@@ -26,7 +22,8 @@ COPY migrations /app/migrations
 COPY scripts /app/scripts
 COPY data/raw /app/data/raw
 
-RUN useradd -m -u 10001 appuser && chown -R appuser:appuser /app
+RUN uv pip install --system --no-cache --no-deps /app/backend && \
+    useradd -m -u 10001 appuser && chown -R appuser:appuser /app
 USER appuser
 
 EXPOSE 8000

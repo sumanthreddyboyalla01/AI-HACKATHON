@@ -12,7 +12,7 @@ certifi==2026.11.20
 cffi==2.1.1
 charset-normalizer==3.5.3
 click==8.5.1
-colorama==0.4.6
+colorama==0.4.6; sys_platform == "win32"
 cryptography==51.0.1
 cyclonedx-python-lib==11.14.0
 defusedxml==0.7.1
@@ -60,7 +60,7 @@ pytest==9.2.0
 pytest-asyncio==1.5.0
 python-dotenv==1.2.4
 python-multipart==0.0.37
-pywin32==312
+pywin32==312; sys_platform == "win32"
 pyyaml==6.0.5
 referencing==0.37.0
 requests==2.34.2
@@ -73,7 +73,6 @@ sse-starlette==4.0.1
 starlette==1.11.2
 tomli==2.5.0
 tomli-w==1.2.0
--e file:///D:/AI_Hackathon/backend
 typing-extensions==4.16.0
 typing-inspection==0.4.5
 tzdata==2026.6

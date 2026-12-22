@@ -2,6 +2,8 @@
 
 import asyncio
 import hashlib
+import io
+import wave
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 from zoneinfo import ZoneInfo
@@ -125,6 +127,15 @@ async def test_voice_transcribe_security_and_validation(client: AsyncClient) -> 
     )
     assert r_dur.status_code == 400
 
+    # Valid minimal 1-second silent WAV (hermetic TG-14/TG-15)
+    wav_buf = io.BytesIO()
+    with wave.open(wav_buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(8000)
+        wf.writeframes(b"\x00\x00" * 8000)
+    valid_wav = wav_buf.getvalue()
+
     # Unconfigured provider -> honest 503
     app = create_app()
     no_key_settings = get_settings().model_copy(update={"groq_api_key": None})
@@ -138,11 +149,11 @@ async def test_voice_transcribe_security_and_validation(client: AsyncClient) -> 
         r_503 = await c2.post(
             "/api/voice/transcribe",
             headers=h2,
-            files={"file": ("clip.wav", b"RIFF1234WAVE", "audio/wav")},
+            files={"file": ("clip.wav", valid_wav, "audio/wav")},
         )
         assert r_503.status_code == 503
 
-    # Valid transcription mocked: marked untrusted & stored=False
+    # Valid transcription mocked: marked untrusted & stored=False (hermetic w/ fake key!)
     fake_resp = httpx.Response(200, json={"text": "Bhai do dosa kar do"})
 
     class _FakeAsyncClient:
@@ -158,13 +169,22 @@ async def test_voice_transcribe_security_and_validation(client: AsyncClient) -> 
         async def post(self, *args, **kwargs):
             return fake_resp
 
-    with patch("app.api.voice.httpx.AsyncClient", _FakeAsyncClient):
-        r_ok = await client.post(
-            "/api/voice/transcribe",
-            headers=headers,
-            data={"language": "hi", "duration_seconds": "3.2"},
-            files={"file": ("clip.wav", b"RIFF1234WAVEfmt ", "audio/wav")},
-        )
+    app_hermetic = create_app()
+    fake_key_settings = get_settings().model_copy(
+        update={"groq_api_key": "gsk_fake_test_key_12345"}
+    )
+    app_hermetic.dependency_overrides[dep_get_settings] = lambda: fake_key_settings
+    async with AsyncClient(
+        transport=ASGITransport(app=app_hermetic), base_url="http://test"
+    ) as c_herm:
+        h_herm = await _eval_token(c_herm)
+        with patch("app.api.voice.httpx.AsyncClient", _FakeAsyncClient):
+            r_ok = await c_herm.post(
+                "/api/voice/transcribe",
+                headers=h_herm,
+                data={"language": "hi", "duration_seconds": "1.0"},
+                files={"file": ("clip.wav", valid_wav, "audio/wav")},
+            )
     assert r_ok.status_code == 200, r_ok.text
     body = r_ok.json()
     assert body["text"] == "Bhai do dosa kar do"

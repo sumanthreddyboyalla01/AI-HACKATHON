@@ -64,9 +64,27 @@ def detect_language_hint(text: str) -> str:
 
 
 def classify_request_mode(text: str) -> str:
-    """Distinguish explicit ordering requests from read-only browse/recommendation requests."""
+    """Distinguish browse, track, cancel, edit, and explicit order requests (TG-11)."""
     low = text.lower().strip()
-    if re.search(r"\b(order|mangwa|lagao|add to cart|preview|checkout)\b", low):
+    if re.search(r"\b(cancel (?:my |the )?order|order cancel)\b", low):
+        return "cancel"
+    if re.search(
+        r"\b(where is my order|track (?:my |the )?order|order status|mera order kaha)\b",
+        low,
+    ):
+        return "track"
+    # Negated ordering instructions MUST stay read-only browse!
+    if re.search(
+        r"\b(do not order|don'?t order|not ordering|abhi order mat|order mat karo|"
+        r"order mat karna|don'?t place|do not place)\b",
+        low,
+    ):
+        return "browse"
+    if re.search(
+        r"\b(order|mangwa|lagao|add|put|preview|checkout|make it|update|remove|delete|"
+        r"swap|replace|clear|change|increase|decrease|yes|haan|confirm|place)\b",
+        low,
+    ):
         return "order"
     if _BROWSE_ONLY_PATTERNS.search(low) and not re.search(r"\b(add|preview|order)\b", low):
         return "browse"
@@ -109,14 +127,23 @@ def extract_turn_constraints(text: str) -> dict[str, Any]:
     elif re.search(r"\b(vegetarian|pure veg)\b", low):
         out["requested_diet"] = "veg"
 
-    # Negated allergen exclusions ("no peanuts", "peanut nahi chahiye", etc.)
+    # Negated allergen exclusions (TG-11): supports compound lists ("no peanuts or dairy")
+    # and explicit allergy declarations ("dairy allergy", "allergic to soy and gluten").
     allergens: set[str] = set()
+    clause_patterns = (
+        r"\b(?:no|without|exclude|avoid)\s+([^.,;!?]+)",
+        r"\ballergic\s+to\s+([^.,;!?]+)",
+        r"\b([^.,;!?]+?)\s+allerg(?:y|ic)\b",
+        r"\b([^.,;!?]+?)\s+(?:bilkul\s+)?(?:nahi|nahin|mat|free)\b",
+    )
+    matched_clauses: list[str] = []
+    for cpat in clause_patterns:
+        for m in re.finditer(cpat, low):
+            matched_clauses.append(m.group(1))
     for alias, canonical in ALLERGEN_ALIASES.items():
-        alias_pat = re.escape(alias.replace("_", " "))
-        if re.search(
-            rf"(?:\bno\s+{alias_pat}\b|\bwithout\s+{alias_pat}\b|\ballergic\s+to\s+{alias_pat}\b|"
-            rf"\b{alias_pat}\s+(?:bilkul\s+)?(?:nahi|nahin|mat|free)\b|\b{alias_pat}-free\b)",
-            low,
+        alias_pat = rf"\b{re.escape(alias.replace('_', ' '))}\b"
+        if any(re.search(alias_pat, cl) for cl in matched_clauses) or re.search(
+            rf"\b{re.escape(alias.replace('_', ' '))}-free\b", low
         ):
             allergens.add(canonical)
     if allergens:

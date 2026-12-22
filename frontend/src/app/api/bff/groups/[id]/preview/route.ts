@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import {
   backendFetchWithAuth,
-  setConfirmationCookie,
+  setGroupConfirmationCookie,
   toNextJsonResponse,
   verifyCsrf,
 } from "@/lib/server/bff";
@@ -32,7 +32,7 @@ export async function POST(
         const obj = rawJson as Record<string, unknown>;
         if (typeof obj.confirmation_id === "string") {
           const ttl = typeof obj.ttl_seconds === "number" ? obj.ttl_seconds : 300;
-          setConfirmationCookie(res, obj.confirmation_id, ttl);
+          setGroupConfirmationCookie(res, id, obj.confirmation_id, ttl);
         }
       }
     },

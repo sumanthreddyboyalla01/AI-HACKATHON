@@ -13,21 +13,24 @@ Security invariants:
 """
 
 import hashlib
+import hmac
+import json
 import secrets
 from datetime import timedelta
 from typing import Any
 from uuid import UUID
 
 from sqlalchemy import delete, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.errors import CommerceError, ErrorCode
 from app.core.policies import DietType, normalize_allergens
+from app.core.security import generate_confirmation_token, hash_token
 from app.db.base import utc_now
 from app.models.entities import (
     Cart,
-    CartItem,
     Dish,
     DishSafetyMetadata,
     GroupCartItem,
@@ -36,16 +39,73 @@ from app.models.entities import (
     GroupRole,
     GroupSession,
     GroupSessionStatus,
+    Order,
     OrderConfirmation,
+    OrderEvent,
+    OrderItem,
+    OrderStatus,
     Restaurant,
+    UserAddress,
     UserProfile,
 )
 from app.services import order_service
-from app.services.policy_engine import evaluate_dish_safety, resolve_effective_diet
+from app.services.audit import record_audit_event
+from app.services.eta import estimate_eta
+from app.services.policy_engine import (
+    assert_serviceable_city,
+    compute_canonical_subtotal_paise,
+    evaluate_dish_safety,
+    resolve_effective_diet,
+)
 
 
 def _hash_invite_token(raw_token: str) -> str:
     return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
+
+def _compute_group_snapshot_hash(
+    *,
+    group_id: UUID,
+    group_version: int,
+    restaurant_id: str,
+    address_id: UUID,
+    items: list[tuple[UUID, str, int, int]],
+    members: list[tuple[UUID, str, list[str]]],
+    total_paise: int,
+) -> str:
+    payload = {
+        "group_id": str(group_id),
+        "group_version": int(group_version),
+        "restaurant_id": restaurant_id,
+        "address_id": str(address_id),
+        "total_paise": int(total_paise),
+        "items": sorted(
+            [
+                {
+                    "participant_id": str(pid),
+                    "dish_id": did,
+                    "qty": int(qty),
+                    "unit_price_paise": int(price),
+                }
+                for pid, did, qty, price in items
+            ],
+            key=lambda x: (x["participant_id"], x["dish_id"]),
+        ),
+        "members": sorted(
+            [
+                {
+                    "participant_id": str(pid),
+                    "diet": diet,
+                    "allergens": sorted(set(allg)),
+                }
+                for pid, diet, allg in members
+            ],
+            key=lambda x: x["participant_id"],
+        ),
+    }
+    return hashlib.sha256(
+        json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
 
 
 def _record_event(db: AsyncSession, *, group: GroupSession, event_type: str, message: str) -> None:
@@ -252,6 +312,12 @@ async def create_group_session(
                 "Selected restaurant is unavailable or closed.",
                 http_status=400,
             )
+        assert_serviceable_city(
+            restaurant_id=rest.id,
+            restaurant_name=rest.name,
+            restaurant_city=rest.city,
+            delivery_city=host_profile.city,
+        )
 
     raw_token = f"grp_{secrets.token_urlsafe(32)}"
     group = GroupSession(
@@ -370,8 +436,16 @@ async def join_group_by_invite(
             )
         )
     ).scalar_one_or_none()
+    # TG-02: ALWAYS merge participant's authenticated saved profile with declared preferences!
+    user_profile = (
+        await db.execute(select(UserProfile).where(UserProfile.user_id == user_id))
+    ).scalar_one()
+    effective_diet = resolve_effective_diet(
+        profile_diet=user_profile.diet,
+        requested_diet=diet,
+    )
     clean_name = display_name.strip()[:80] or "Guest"
-    clean_allergens = normalize_allergens(allergens)
+    clean_allergens = normalize_allergens(list(user_profile.allergens) + list(allergens))
 
     if existing is not None:
         if existing.removed_at is not None:
@@ -381,7 +455,7 @@ async def join_group_by_invite(
                 http_status=403,
             )
         existing.display_name = clean_name
-        existing.diet = diet
+        existing.diet = effective_diet
         existing.allergens = clean_allergens
     else:
         db.add(
@@ -390,7 +464,7 @@ async def join_group_by_invite(
                 user_id=user_id,
                 display_name=clean_name,
                 role=GroupRole.PARTICIPANT,
-                diet=diet,
+                diet=effective_diet,
                 allergens=clean_allergens,
             )
         )
@@ -452,6 +526,9 @@ async def add_or_update_contribution(
     host_profile = (
         await db.execute(select(UserProfile).where(UserProfile.user_id == group.host_user_id))
     ).scalar_one()
+    participant_profile = (
+        await db.execute(select(UserProfile).where(UserProfile.user_id == user_id))
+    ).scalar_one()
 
     dish_row = (
         await db.execute(
@@ -470,6 +547,12 @@ async def add_or_update_contribution(
             "Cannot add items from a closed restaurant.",
             http_status=409,
         )
+    assert_serviceable_city(
+        restaurant_id=rest.id,
+        restaurant_name=rest.name,
+        restaurant_city=rest.city,
+        delivery_city=group.city,
+    )
     if group.restaurant_id is not None and group.restaurant_id != rest.id:
         raise CommerceError(
             ErrorCode.CART_RESTAURANT_CONFLICT,
@@ -477,12 +560,17 @@ async def add_or_update_contribution(
             http_status=409,
         )
 
-    # Enforce BOTH participant's declared diet/allergens AND host's mandatory safety rules!
+    # TG-02: Enforce host + participant CURRENT saved profile + declared restrictions!
     combined_diet = resolve_effective_diet(
-        profile_diet=host_profile.diet,
+        profile_diet=resolve_effective_diet(
+            profile_diet=host_profile.diet,
+            requested_diet=participant_profile.diet,
+        ),
         requested_diet=member.diet,
     )
-    combined_allergens = normalize_allergens(list(host_profile.allergens) + list(member.allergens))
+    combined_allergens = normalize_allergens(
+        list(host_profile.allergens) + list(participant_profile.allergens) + list(member.allergens)
+    )
     safety = evaluate_dish_safety(
         dish_name=dish.name,
         dish_veg_type=dish.veg_type,
@@ -658,6 +746,13 @@ async def update_group_status(
         raise CommerceError(
             ErrorCode.INVALID_STATE, "Group order is already checked out.", http_status=409
         )
+    # TG-03: checked_out can ONLY be set transactionally by place_group_order!
+    if status == GroupSessionStatus.CHECKED_OUT:
+        raise CommerceError(
+            ErrorCode.INVALID_STATE,
+            "Group status 'checked_out' can only be set by completing group checkout.",
+            http_status=400,
+        )
     group.status = status
     await _bump_version(db, group, f"status_{status.value}", f"Group marked {status.value}.")
     await db.commit()
@@ -689,8 +784,19 @@ async def preview_group_order(
     host_user_id: UUID,
     settings: Settings,
     address_id: UUID | None = None,
+    request_id: str = "group",
 ) -> dict[str, Any]:
-    """Host-only: lock group, sync validated items into host cart, and mint real preview."""
+    """Host-only: mint standalone group-scoped OrderConfirmation WITHOUT mutating host Cart."""
+    host_profile = (
+        await db.execute(
+            select(UserProfile)
+            .where(UserProfile.user_id == host_user_id)
+            .with_for_update(read=True)
+        )
+    ).scalar_one_or_none()
+    if host_profile is None:
+        raise CommerceError(ErrorCode.NOT_FOUND, "Host profile not found.", http_status=404)
+
     group = await _lock_group(db, group_id)
     if group.host_user_id != host_user_id:
         raise CommerceError(
@@ -713,30 +819,90 @@ async def preview_group_order(
                 GroupCartItem.group_id == group.id,
                 GroupParticipant.removed_at.is_(None),
             )
+            .order_by(GroupCartItem.dish_id.asc(), GroupParticipant.id.asc())
         )
     ).all()
     if not items or group.restaurant_id is None:
         raise CommerceError(ErrorCode.CART_EMPTY, "Group cart is empty.", http_status=400)
 
-    rest = await db.get(Restaurant, group.restaurant_id)
+    rest = (
+        await db.execute(
+            select(Restaurant)
+            .where(Restaurant.id == group.restaurant_id)
+            .with_for_update(read=True)
+        )
+    ).scalar_one_or_none()
     if rest is None or not rest.is_open:
         raise CommerceError(
             ErrorCode.RESTAURANT_CLOSED, "Restaurant is now closed.", http_status=409
         )
 
-    host_profile = (
-        await db.execute(select(UserProfile).where(UserProfile.user_id == host_user_id))
-    ).scalar_one()
+    if address_id is not None:
+        addr = (
+            await db.execute(
+                select(UserAddress)
+                .where(UserAddress.id == address_id, UserAddress.user_id == host_user_id)
+                .with_for_update(read=True)
+            )
+        ).scalar_one_or_none()
+    else:
+        addr = (
+            await db.execute(
+                select(UserAddress)
+                .where(UserAddress.user_id == host_user_id)
+                .order_by(UserAddress.is_default.desc(), UserAddress.created_at.asc())
+                .limit(1)
+                .with_for_update(read=True)
+            )
+        ).scalar_one_or_none()
+    if addr is None:
+        raise CommerceError(
+            ErrorCode.INVALID_ADDRESS,
+            "Host delivery address not found.",
+            http_status=404,
+            policy_rule="POL-OWNERSHIP",
+        )
+    assert_serviceable_city(
+        restaurant_id=rest.id,
+        restaurant_name=rest.name,
+        restaurant_city=rest.city,
+        delivery_city=addr.city,
+    )
 
-    # Revalidate EVERY contribution against host + participant safety policies
-    agg_qty: dict[str, int] = {}
+    member_user_ids = sorted({part.user_id for _, part, _, _ in items})
+    member_profiles = {
+        p.user_id: p
+        for p in (
+            await db.execute(
+                select(UserProfile)
+                .where(UserProfile.user_id.in_(member_user_ids))
+                .with_for_update(read=True)
+            )
+        )
+        .scalars()
+        .all()
+    }
+
+    agg_map: dict[str, dict[str, Any]] = {}
+    price_qty_pairs: list[tuple[int, int]] = []
+    prep_times: list[int] = []
+    snap_items: list[tuple[UUID, str, int, int]] = []
+    member_snaps: dict[UUID, tuple[UUID, str, list[str]]] = {}
+
     for g_item, part, dish, meta in items:
+        mp = member_profiles.get(part.user_id)
+        part_eff_diet = resolve_effective_diet(
+            profile_diet=mp.diet if mp else part.diet,
+            requested_diet=part.diet,
+        )
         combined_diet = resolve_effective_diet(
-            profile_diet=host_profile.diet, requested_diet=part.diet
+            profile_diet=host_profile.diet,
+            requested_diet=part_eff_diet,
         )
         combined_allergens = normalize_allergens(
-            list(host_profile.allergens) + list(part.allergens)
+            list(host_profile.allergens) + list(part.allergens) + (list(mp.allergens) if mp else [])
         )
+        member_snaps[part.id] = (part.id, part_eff_diet.value, combined_allergens)
         ev = evaluate_dish_safety(
             dish_name=dish.name,
             dish_veg_type=dish.veg_type,
@@ -753,52 +919,185 @@ async def preview_group_order(
                 ErrorCode.ALLERGEN_CONFLICT if ev.allergen_conflicts else ErrorCode.DIET_VIOLATION,
                 f"Item '{dish.name}' from {part.display_name} fails safety revalidation.",
                 http_status=400,
+                policy_rule="POL-ALLERGEN" if ev.allergen_conflicts else "POL-DIET",
             )
-        agg_qty[dish.id] = agg_qty.get(dish.id, 0) + g_item.quantity
+        snap_items.append((part.id, dish.id, g_item.quantity, dish.price_paise))
+        price_qty_pairs.append((dish.price_paise, g_item.quantity))
+        prep_times.append(dish.prep_minutes)
+        if dish.id in agg_map:
+            agg_map[dish.id]["quantity"] += g_item.quantity
+            if agg_map[dish.id]["quantity"] > 50:
+                raise CommerceError(
+                    ErrorCode.INVALID_QUANTITY,
+                    f"Aggregated quantity for {dish.id} exceeds 50.",
+                    http_status=400,
+                )
+        else:
+            agg_map[dish.id] = {
+                "dish_id": dish.id,
+                "name": dish.name,
+                "veg_type": dish.veg_type.value,
+                "jain_friendly": dish.jain_friendly,
+                "allergens": list(dish.allergens),
+                "enforced_allergens": ev.effective_allergens,
+                "quantity": g_item.quantity,
+                "unit_price_paise": dish.price_paise,
+                "prep_minutes": dish.prep_minutes,
+                "advisory_notes": ev.advisory_notes,
+            }
 
-    # Sync strictly into host's own Cart inside this transaction
+    total_paise = compute_canonical_subtotal_paise(price_qty_pairs)
+    eta_res = estimate_eta(
+        origin_lat=rest.lat,
+        origin_lng=rest.lng,
+        dest_lat=addr.lat,
+        dest_lng=addr.lng,
+        prep_times=prep_times,
+        road_factor=settings.simulated_road_factor,
+        speed_kmh=settings.simulated_travel_speed_kmh,
+        min_travel_minutes=settings.simulated_min_travel_minutes,
+    )
+    budgets = [v for v in (host_profile.budget_paise, group.budget_paise) if v is not None]
+    eff_budget_paise = min(budgets) if budgets else None
+    requires_budget_override = eff_budget_paise is not None and total_paise > eff_budget_paise
+    requires_big_order_ack = total_paise > settings.big_order_threshold_paise
+
+    # Reference host cart WITHOUT mutating it (prevents personal cart clobbering, TG-03!)
     host_cart = (
-        await db.execute(select(Cart).where(Cart.user_id == host_user_id).with_for_update())
-    ).scalar_one()
-    await db.execute(delete(CartItem).where(CartItem.cart_id == host_cart.id))
-    host_cart.restaurant_id = group.restaurant_id
-    host_cart.version += 1
-    for did, qty in agg_qty.items():
-        if qty > 50:
-            raise CommerceError(
-                ErrorCode.INVALID_QUANTITY,
-                f"Aggregated quantity for {did} exceeds 50.",
-                http_status=400,
-            )
-        db.add(CartItem(cart_id=host_cart.id, dish_id=did, quantity=qty))
+        await db.execute(select(Cart).where(Cart.user_id == host_user_id))
+    ).scalar_one_or_none()
+    if host_cart is None:
+        host_cart = Cart(user_id=host_user_id, version=1)
+        db.add(host_cart)
+        await db.flush()
+
+    await _invalidate_group_confirmation(db, group, "superseded_by_new_group_preview")
+    group.status = GroupSessionStatus.LOCKED
+    group.version += 1
+
+    group_snap_hash = _compute_group_snapshot_hash(
+        group_id=group.id,
+        group_version=group.version,
+        restaurant_id=rest.id,
+        address_id=addr.id,
+        items=snap_items,
+        members=list(member_snaps.values()),
+        total_paise=total_paise,
+    )
+    items_snapshot = [
+        {
+            **entry,
+            "unit_price_inr": round(entry["unit_price_paise"] / 100.0, 2),
+            "line_total_paise": entry["unit_price_paise"] * entry["quantity"],
+            "line_total_inr": round((entry["unit_price_paise"] * entry["quantity"]) / 100.0, 2),
+        }
+        for _, entry in sorted(agg_map.items())
+    ]
+
+    conf_token = generate_confirmation_token()
+    now = utc_now()
+    expires_at = now + timedelta(seconds=settings.confirmation_ttl_seconds)
+    conf = OrderConfirmation(
+        confirmation_token=conf_token,
+        user_id=host_user_id,
+        cart_id=host_cart.id,
+        cart_version=host_cart.version,
+        restaurant_id=rest.id,
+        address_id=addr.id,
+        cart_hash=group_snap_hash,
+        policy_hash=group_snap_hash,
+        items_snapshot=items_snapshot,
+        subtotal_paise=total_paise,
+        total_paise=total_paise,
+        eta_minutes=eta_res.eta_minutes,
+        effective_budget_paise=eff_budget_paise,
+        requires_budget_override=requires_budget_override,
+        requires_big_order_ack=requires_big_order_ack,
+        expires_at=expires_at,
+        confirmation_scope="group",
+        group_session_id=group.id,
+        group_version=group.version,
+        group_snapshot_hash=group_snap_hash,
+    )
+    db.add(conf)
     await db.flush()
 
-    per_order_inr = (group.budget_paise // 100) if group.budget_paise is not None else None
-    preview = await order_service.preview_order(
-        db,
-        user_id=host_user_id,
-        settings=settings,
-        address_id=address_id,
-        per_order_budget_inr=per_order_inr,
-    )
-    conf = (
-        await db.execute(
-            select(OrderConfirmation).where(
-                OrderConfirmation.confirmation_token == preview.confirmation_id
-            )
-        )
-    ).scalar_one()
-    group.status = GroupSessionStatus.LOCKED
     group.active_confirmation_id = conf.id
-    group.version += 1
     _record_event(
         db,
         group=group,
         event_type="preview_created",
         message="Host locked group and generated checkout preview.",
     )
+    await record_audit_event(
+        db,
+        request_id=request_id,
+        user_id=host_user_id,
+        action="group.order.preview",
+        resource_type="order_confirmation",
+        resource_id=str(conf.id),
+        outcome="ALLOW",
+        details={
+            "group_id": str(group.id),
+            "group_version": group.version,
+            "total_paise": total_paise,
+            "requires_budget_override": requires_budget_override,
+            "requires_big_order_ack": requires_big_order_ack,
+        },
+    )
     await db.commit()
-    return preview.model_dump(mode="json")
+
+    reqs: list[str] = []
+    if requires_budget_override:
+        reqs.append("BUDGET_OVERRIDE_REQUIRED")
+    if requires_big_order_ack:
+        reqs.append("BIG_ORDER_ACK_REQUIRED")
+
+    return {
+        "confirmation_id": conf_token,
+        "confirmation_scope": "group",
+        "group_session_id": str(group.id),
+        "group_version": group.version,
+        "expires_at": expires_at.isoformat(),
+        "ttl_seconds": settings.confirmation_ttl_seconds,
+        "cart_version": host_cart.version,
+        "cart_hash": group_snap_hash,
+        "policy_hash": group_snap_hash,
+        "restaurant": {
+            "id": rest.id,
+            "name": rest.name,
+            "is_open": rest.is_open,
+            "open_hours": rest.open_hours,
+            "city": rest.city,
+        },
+        "delivery_address": {
+            "id": str(addr.id),
+            "label": addr.label,
+            "address_line": addr.address_line,
+            "city": addr.city,
+            "lat": addr.lat,
+            "lng": addr.lng,
+        },
+        "items": items_snapshot,
+        "subtotal_paise": total_paise,
+        "total_paise": total_paise,
+        "total_inr": round(total_paise / 100.0, 2),
+        "eta_minutes": eta_res.eta_minutes,
+        "effective_budget_paise": eff_budget_paise,
+        "requires_budget_override": requires_budget_override,
+        "budget_override_authorized": False,
+        "requires_big_order_ack": requires_big_order_ack,
+        "big_order_acked": False,
+        "big_order_threshold_paise": settings.big_order_threshold_paise,
+        "policy_checks": {
+            "restaurant_open": True,
+            "diet_ok": True,
+            "allergen_ok": True,
+            "budget_ok": not requires_budget_override,
+        },
+        "additional_requirements": reqs,
+        "simulated_pricing_note": "Final total equals exact sum of authoritative dish prices.",
+    }
 
 
 async def place_group_order(
@@ -809,7 +1108,19 @@ async def place_group_order(
     confirmation_id: str,
     big_order_ack_token: str | None,
     settings: Settings,
+    request_id: str = "group",
 ) -> dict[str, Any]:
+    """Atomic standalone group checkout: NEVER touches host personal cart (TG-03)."""
+    host_profile = (
+        await db.execute(
+            select(UserProfile)
+            .where(UserProfile.user_id == host_user_id)
+            .with_for_update(read=True)
+        )
+    ).scalar_one_or_none()
+    if host_profile is None:
+        raise CommerceError(ErrorCode.NOT_FOUND, "Host profile not found.", http_status=404)
+
     group = await _lock_group(db, group_id)
     if group.host_user_id != host_user_id:
         raise CommerceError(
@@ -827,30 +1138,291 @@ async def place_group_order(
             "Group preview is missing or invalidated. Generate a fresh preview first.",
             http_status=409,
         )
-    bound_conf = await db.get(OrderConfirmation, group.active_confirmation_id)
+
+    conf = (
+        await db.execute(
+            select(OrderConfirmation)
+            .where(OrderConfirmation.id == group.active_confirmation_id)
+            .with_for_update()
+        )
+    ).scalar_one_or_none()
+    now = utc_now()
     if (
-        bound_conf is None
-        or bound_conf.confirmation_token != confirmation_id
-        or bound_conf.invalidated_at is not None
+        conf is None
+        or conf.user_id != host_user_id
+        or not hmac.compare_digest(conf.confirmation_token, confirmation_id)
+        or conf.confirmation_scope != "group"
+        or conf.group_session_id != group.id
     ):
         raise CommerceError(
             ErrorCode.CONFIRMATION_INVALID,
             "Confirmation token does not match this group's active preview.",
             http_status=409,
         )
-    order = await order_service.place_order(
-        db,
-        user_id=host_user_id,
-        confirmation_id=confirmation_id,
-        big_order_ack_token=big_order_ack_token,
-        settings=settings,
+    if conf.consumed_at is not None:
+        raise CommerceError(
+            ErrorCode.CONFIRMATION_ALREADY_USED,
+            "Group confirmation has already been consumed.",
+            http_status=409,
+        )
+    if conf.invalidated_at is not None:
+        raise CommerceError(
+            ErrorCode.CONFIRMATION_SUPERSEDED,
+            "Group preview was invalidated. Generate a fresh preview.",
+            http_status=409,
+        )
+    if conf.expires_at <= now:
+        raise CommerceError(
+            ErrorCode.CONFIRMATION_EXPIRED,
+            "Group confirmation expired. Generate a fresh preview.",
+            http_status=409,
+        )
+    if conf.group_version != group.version:
+        raise CommerceError(
+            ErrorCode.CONFIRMATION_SUPERSEDED,
+            "Group cart changed after preview. Generate a fresh preview.",
+            http_status=409,
+        )
+
+    items = (
+        await db.execute(
+            select(GroupCartItem, GroupParticipant, Dish, DishSafetyMetadata)
+            .join(GroupParticipant, GroupParticipant.id == GroupCartItem.participant_id)
+            .join(Dish, Dish.id == GroupCartItem.dish_id)
+            .outerjoin(DishSafetyMetadata, DishSafetyMetadata.dish_id == Dish.id)
+            .where(
+                GroupCartItem.group_id == group.id,
+                GroupParticipant.removed_at.is_(None),
+            )
+            .order_by(GroupCartItem.dish_id.asc(), GroupParticipant.id.asc())
+        )
+    ).all()
+    if not items or group.restaurant_id is None:
+        raise CommerceError(ErrorCode.CART_EMPTY, "Group cart is empty.", http_status=400)
+
+    rest = (
+        await db.execute(
+            select(Restaurant)
+            .where(Restaurant.id == group.restaurant_id)
+            .with_for_update(read=True)
+        )
+    ).scalar_one_or_none()
+    if rest is None or not rest.is_open:
+        raise CommerceError(
+            ErrorCode.RESTAURANT_CLOSED, "Restaurant is now closed.", http_status=409
+        )
+
+    addr = (
+        await db.execute(
+            select(UserAddress)
+            .where(UserAddress.id == conf.address_id, UserAddress.user_id == host_user_id)
+            .with_for_update(read=True)
+        )
+    ).scalar_one_or_none()
+    if addr is None:
+        raise CommerceError(
+            ErrorCode.INVALID_ADDRESS,
+            "Delivery address was removed after preview.",
+            http_status=409,
+        )
+    assert_serviceable_city(
+        restaurant_id=rest.id,
+        restaurant_name=rest.name,
+        restaurant_city=rest.city,
+        delivery_city=addr.city,
     )
-    # Mark session checked out atomically
-    group = await _lock_group(db, group_id)
+
+    member_user_ids = sorted({part.user_id for _, part, _, _ in items})
+    member_profiles = {
+        p.user_id: p
+        for p in (
+            await db.execute(
+                select(UserProfile)
+                .where(UserProfile.user_id.in_(member_user_ids))
+                .with_for_update(read=True)
+            )
+        )
+        .scalars()
+        .all()
+    }
+
+    snap_items: list[tuple[UUID, str, int, int]] = []
+    price_qty_pairs: list[tuple[int, int]] = []
+    prep_times: list[int] = []
+    member_snaps: dict[UUID, tuple[UUID, str, list[str]]] = {}
+    agg_items: dict[str, dict[str, Any]] = {}
+
+    for g_item, part, dish, meta in items:
+        mp = member_profiles.get(part.user_id)
+        part_eff_diet = resolve_effective_diet(
+            profile_diet=mp.diet if mp else part.diet,
+            requested_diet=part.diet,
+        )
+        combined_diet = resolve_effective_diet(
+            profile_diet=host_profile.diet,
+            requested_diet=part_eff_diet,
+        )
+        combined_allergens = normalize_allergens(
+            list(host_profile.allergens) + list(part.allergens) + (list(mp.allergens) if mp else [])
+        )
+        member_snaps[part.id] = (part.id, part_eff_diet.value, combined_allergens)
+        ev = evaluate_dish_safety(
+            dish_name=dish.name,
+            dish_veg_type=dish.veg_type,
+            dish_jain_friendly=dish.jain_friendly,
+            dish_raw_allergens=list(dish.allergens),
+            dish_inferred_allergens=list(meta.inferred_potential_allergens) if meta else None,
+            dish_advisory_notes=list(meta.advisory_notes) if meta else None,
+            user_diet=combined_diet,
+            user_allergens=combined_allergens,
+            restaurant_is_open=rest.is_open,
+        )
+        if not ev.diet_compatible or ev.allergen_conflicts:
+            raise CommerceError(
+                ErrorCode.ALLERGEN_CONFLICT if ev.allergen_conflicts else ErrorCode.DIET_VIOLATION,
+                f"Item '{dish.name}' from {part.display_name} fails checkout safety check.",
+                http_status=409,
+            )
+        snap_items.append((part.id, dish.id, g_item.quantity, dish.price_paise))
+        price_qty_pairs.append((dish.price_paise, g_item.quantity))
+        prep_times.append(dish.prep_minutes)
+        if dish.id in agg_items:
+            agg_items[dish.id]["quantity"] += g_item.quantity
+        else:
+            agg_items[dish.id] = {
+                "dish_id": dish.id,
+                "name": dish.name,
+                "quantity": g_item.quantity,
+                "unit_price_paise": dish.price_paise,
+            }
+
+    total_paise = compute_canonical_subtotal_paise(price_qty_pairs)
+    if total_paise != conf.total_paise:
+        raise CommerceError(
+            ErrorCode.PRICE_CHANGED,
+            "Dish prices changed after preview. Generate a fresh preview.",
+            http_status=409,
+        )
+    live_hash = _compute_group_snapshot_hash(
+        group_id=group.id,
+        group_version=group.version,
+        restaurant_id=rest.id,
+        address_id=addr.id,
+        items=snap_items,
+        members=list(member_snaps.values()),
+        total_paise=total_paise,
+    )
+    if conf.group_snapshot_hash != live_hash:
+        raise CommerceError(
+            ErrorCode.CONFIRMATION_SUPERSEDED,
+            "Group snapshot or member safety profile changed after preview.",
+            http_status=409,
+        )
+
+    budgets = [v for v in (host_profile.budget_paise, group.budget_paise) if v is not None]
+    eff_budget_paise = min(budgets) if budgets else None
+    budget_override_used = False
+    if eff_budget_paise is not None and total_paise > eff_budget_paise:
+        if (
+            conf.budget_override_authorized_at is None
+            or conf.budget_override_amount_paise is None
+            or conf.budget_override_amount_paise < total_paise
+        ):
+            raise CommerceError(
+                ErrorCode.BUDGET_OVERRIDE_REQUIRED,
+                "Explicit budget override authorization is required before placing this order.",
+                http_status=409,
+                policy_rule="POL-BUDGET",
+            )
+        budget_override_used = True
+
+    big_order_ack = False
+    if total_paise > settings.big_order_threshold_paise:
+        if (
+            conf.big_order_acked_at is None
+            or not conf.big_order_ack_token_hash
+            or not big_order_ack_token
+            or not hmac.compare_digest(
+                conf.big_order_ack_token_hash, hash_token(big_order_ack_token)
+            )
+        ):
+            raise CommerceError(
+                ErrorCode.BIG_ORDER_ACK_REQUIRED,
+                "Explicit high-value acknowledgement (>₹2,000) is required.",
+                http_status=409,
+                policy_rule="POL-BIG-ORDER",
+            )
+        big_order_ack = True
+
+    eta_res = estimate_eta(
+        origin_lat=rest.lat,
+        origin_lng=rest.lng,
+        dest_lat=addr.lat,
+        dest_lng=addr.lng,
+        prep_times=prep_times,
+        road_factor=settings.simulated_road_factor,
+        speed_kmh=settings.simulated_travel_speed_kmh,
+        min_travel_minutes=settings.simulated_min_travel_minutes,
+    )
+
+    order = Order(
+        order_number=order_service._generate_order_number(),
+        user_id=host_user_id,
+        restaurant_id=rest.id,
+        address_id=addr.id,
+        delivery_address_snapshot={
+            "id": str(addr.id),
+            "label": addr.label,
+            "address_line": addr.address_line,
+            "city": addr.city,
+            "lat": addr.lat,
+            "lng": addr.lng,
+        },
+        confirmation_id=conf.id,
+        status=OrderStatus.PLACED,
+        subtotal_paise=total_paise,
+        total_paise=total_paise,
+        eta_minutes=eta_res.eta_minutes,
+        big_order_ack=big_order_ack,
+        budget_override_used=budget_override_used,
+        placed_at=now,
+    )
+    db.add(order)
+    try:
+        await db.flush()
+    except IntegrityError as exc:
+        await db.rollback()
+        raise CommerceError(
+            ErrorCode.CONFIRMATION_ALREADY_USED,
+            "Group confirmation has already been used.",
+            http_status=409,
+        ) from exc
+
+    for _, entry in sorted(agg_items.items()):
+        db.add(
+            OrderItem(
+                order_id=order.id,
+                dish_id=entry["dish_id"],
+                dish_name_snapshot=entry["name"],
+                quantity=entry["quantity"],
+                unit_price_paise=entry["unit_price_paise"],
+                line_total_paise=entry["unit_price_paise"] * entry["quantity"],
+            )
+        )
+    db.add(
+        OrderEvent(
+            order_id=order.id,
+            status=OrderStatus.PLACED,
+            message=f"Group order placed ({group.title}).",
+            actor="user",
+            created_at=now,
+        )
+    )
+    conf.consumed_at = now
     group.status = GroupSessionStatus.CHECKED_OUT
-    group.last_order_id = order.order_id
+    group.last_order_id = order.id
     group.active_confirmation_id = None
-    group.invite_revoked_at = utc_now()
+    group.invite_revoked_at = now
     group.version += 1
     _record_event(
         db,
@@ -858,5 +1430,20 @@ async def place_group_order(
         event_type="checked_out",
         message=f"Host placed group order {order.order_number}.",
     )
+    await record_audit_event(
+        db,
+        request_id=request_id,
+        user_id=host_user_id,
+        action="group.order.placed",
+        resource_type="order",
+        resource_id=str(order.id),
+        outcome="ALLOW",
+        details={
+            "group_id": str(group.id),
+            "order_number": order.order_number,
+            "total_paise": total_paise,
+        },
+    )
     await db.commit()
-    return order.model_dump(mode="json")
+    res = await order_service._load_order_response(db, order)
+    return res.model_dump(mode="json")

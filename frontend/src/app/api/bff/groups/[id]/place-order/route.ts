@@ -1,10 +1,11 @@
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 import {
-  COOKIE_CONF,
-  COOKIE_HVA,
   NO_STORE_HEADERS,
   backendFetchWithAuth,
+  clearGroupCheckoutCookies,
+  groupConfCookieName,
+  groupHvaCookieName,
   toNextJsonResponse,
   verifyCsrf,
 } from "@/lib/server/bff";
@@ -18,7 +19,7 @@ export async function POST(
   const { id } = await context.params;
 
   const store = await cookies();
-  const confirmationId = store.get(COOKIE_CONF)?.value;
+  const confirmationId = store.get(groupConfCookieName(id))?.value;
   if (!confirmationId) {
     return NextResponse.json(
       {
@@ -30,7 +31,7 @@ export async function POST(
       { status: 400, headers: NO_STORE_HEADERS },
     );
   }
-  const hvaToken = store.get(COOKIE_HVA)?.value;
+  const hvaToken = store.get(groupHvaCookieName(id))?.value;
 
   const payload: Record<string, unknown> = { confirmation_id: confirmationId };
   if (hvaToken) payload.big_order_ack_token = hvaToken;
@@ -39,5 +40,7 @@ export async function POST(
     `/api/groups/${encodeURIComponent(id)}/place-order`,
     { method: "POST", body: JSON.stringify(payload) },
   );
-  return toNextJsonResponse(result, { clearCheckoutOnOk: true });
+  return toNextJsonResponse(result, {
+    afterOk: (res) => clearGroupCheckoutCookies(res, id),
+  });
 }
