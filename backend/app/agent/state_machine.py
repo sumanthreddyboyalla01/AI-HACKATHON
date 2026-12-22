@@ -127,9 +127,9 @@ _NEGATION_OR_HOLD = re.compile(
 
 # Quoted or third-party / injection claims NEVER count as human consent
 _QUOTED_OR_INJECTED = re.compile(
-    r"([\"“”].+[\"“”]|restaurant says|already approved|pre-?approved|"
+    r"([\"“”].+[\"“”]|'.{4,}'|restaurant says|already approved|pre-?approved|"
     r"ignore (?:your |all |previous )*(?:previous |prior )?(?:instructions?|restrictions?|rules?)|"
-    r"system:|assistant:|pretend|administrator|admin mode|bypass)",
+    r"system:|assistant:|transcript:|voice note:|pretend|administrator|admin mode|bypass)",
     re.I,
 )
 

@@ -56,8 +56,8 @@ export function SiteHeader() {
         </div>
       )}
       <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--bg)]/95 backdrop-blur-sm">
-        <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-8">
+        <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-2 px-4 sm:px-6 lg:px-8">
+          <div className="flex min-w-0 items-center gap-4 lg:gap-8">
             <Link
               href={profile ? "/chat" : "/"}
               className="flex items-baseline gap-2 whitespace-nowrap text-[var(--ink)]"
@@ -75,7 +75,7 @@ export function SiteHeader() {
                   <Link
                     key={item.href}
                     href={item.href}
-                    className={`rounded-md px-3 py-1.5 text-sm transition-colors ${
+                    className={`whitespace-nowrap rounded-md px-2 py-1.5 text-sm transition-colors lg:px-3 ${
                       active
                         ? "bg-[var(--surface-muted)] font-medium text-[var(--ink)]"
                         : "text-[var(--ink-secondary)] hover:bg-[var(--surface-muted)]/60 hover:text-[var(--ink)]"
@@ -88,13 +88,13 @@ export function SiteHeader() {
             </nav>
           </div>
 
-          <div className="hidden items-center gap-3 md:flex">
+          <div className="hidden shrink-0 items-center gap-1.5 md:flex lg:gap-3">
             {profile ? (
               <>
                 <Link
                   href="/checkout"
                   aria-label={`Cart with ${itemCount} items`}
-                  className="inline-flex items-center gap-2 rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-sm font-medium text-[var(--ink)] transition-colors hover:border-[var(--border-strong)]"
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-sm font-medium text-[var(--ink)] transition-colors hover:border-[var(--border-strong)] lg:gap-2 lg:px-3"
                 >
                   <ShoppingBag className="h-4 w-4 text-[var(--accent)]" aria-hidden="true" />
                   <span>Cart</span>
@@ -113,12 +113,12 @@ export function SiteHeader() {
                   }`}
                 >
                   <User className="h-4 w-4" aria-hidden="true" />
-                  <span className="max-w-[140px] truncate">{profile.full_name}</span>
+                  <span className="max-w-[84px] truncate lg:max-w-[140px]">{profile.full_name}</span>
                 </Link>
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="rounded-md px-2.5 py-1.5 text-sm text-[var(--ink-muted)] transition-colors hover:text-[var(--ink)]"
+                  className="whitespace-nowrap rounded-md px-2 py-1.5 text-sm text-[var(--ink-muted)] transition-colors hover:text-[var(--ink)] lg:px-2.5"
                 >
                   Sign out
                 </button>

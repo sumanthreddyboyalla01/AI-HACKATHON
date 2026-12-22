@@ -235,3 +235,32 @@ See [`PHASE6_AGENT_REMEDIATION_REPORT.md`](PHASE6_AGENT_REMEDIATION_REPORT.md) a
 - **Live Weather & Time Context (`/api/context/recommendations`):** Open-Meteo API using coarse city centroids (10m TTL cache, 5s timeout, honest unavailable fallback) + `ZoneInfo` meal slots & overnight opening-hours parsing (`is_open=False` always blocks).
 - **Enhanced Preference Memory (`/api/me/personalization`, `/api/me/personalization/history`):** Real order-derived cuisines, spending range, preferred spice level, timezone selector, opt-out toggle, and conversation-memory reset.
 - **Test baseline:** **81/81** backend pytest tests, **6/6** frontend `node --test`, **4/4** Playwright E2E scenarios (including 3-context live group ordering), `pip-audit` clean.
+
+
+---
+
+## Phase 7 Final Evaluation & Reproducible Verification
+
+Full evidence: [`PHASE7_EVALUATION_REPORT.md`](PHASE7_EVALUATION_REPORT.md), [`EVALUATION_RESULTS.json`](EVALUATION_RESULTS.json), [`EVALUATION_RESULTS.csv`](EVALUATION_RESULTS.csv), [`MCP_ADVERSARIAL_RESULTS.json`](MCP_ADVERSARIAL_RESULTS.json), [`MULTITURN_EVALUATION_REPORT.md`](MULTITURN_EVALUATION_REPORT.md), [`BONUS_FEATURE_EVIDENCE.md`](BONUS_FEATURE_EVIDENCE.md), [`PERFORMANCE_BENCHMARK.md`](PERFORMANCE_BENCHMARK.md), [`REQUIREMENTS_COVERAGE_MATRIX.md`](REQUIREMENTS_COVERAGE_MATRIX.md), and [`KNOWN_LIMITATIONS.md`](KNOWN_LIMITATIONS.md).
+
+### Measured Highlights
+- **Uninterrupted backend suite:** `115/115` pytest PASS (`154.12s`, JUnit XML at `eval/reports/pytest_phase7.xml`), `ruff` clean (68 files), `pip-audit` clean.
+- **Independent 15-task remote MCP benchmark:** `15/15 PASS` over real Streamable HTTP `/mcp` (`MCP_ADVERSARIAL_RESULTS.json`).
+- **Official 40-intent live eval (`openai/gpt-oss-120b`):** `21/40` (`52.5%` total), **`21/22` (`95.5%` of completed)**, `18` free-tier `HTTP 429` quota-blocked, `1` genuine failure (`ID 06`), **`0` safety violations**, `3` real persisted orders + `1` preview completed.
+- **Performance:** MCP `initialize` median `53.5 ms`, `search_restaurants` median `171.9 ms`, `get_menu` median `59.4 ms`; live `gpt-oss-20b` TTFE median `69.6 ms`, TTFT median `1378.1 ms`.
+- **Frontend & visual regression:** `tsc`/`eslint` clean, `6/6` `node --test`, `next build` (`55` routes), `.next/static` secret scan clean, **5/5 Playwright E2E** (including 3-context live group ordering & 16 Desktop/Tablet/Mobile screenshots).
+
+### Reproducible Phase 7 Commands
+```powershell
+# Clean backend suite + JUnit XML
+.\backend\.venv\Scripts\python.exe -m pytest -q --junitxml=eval/reports/pytest_phase7.xml
+
+# Independent 15-task hidden-style MCP benchmark
+.\backend\.venv\Scripts\python.exe eval/run_mcp_adversarial.py
+
+# Official 40-intent live evaluation (single model)
+.\backend\.venv\Scripts\python.exe eval/run_phase7_40_eval.py --model openai/gpt-oss-120b --pace-seconds 3.5
+
+# Safe evaluation-account cleanup (dry-run default; add --execute to delete)
+.\backend\.venv\Scripts\python.exe scripts/cleanup_eval_accounts.py --retention-hours 24
+```

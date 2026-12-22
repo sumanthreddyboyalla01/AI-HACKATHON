@@ -1,0 +1,147 @@
+{
+  "model": "qwen/qwen3.8-27b",
+  "provider": "groq",
+  "executed_at": "2026-12-22T01:03:43.509268+00:00",
+  "scenarios": [
+    {
+      "scenario": "hinglish_order_hold_then_confirm",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "peanut"
+        ],
+        "city": "Bengaluru",
+        "budget": 600
+      },
+      "steps": [
+        {
+          "user": "Bhai kuch spicy veg chahiye 300 ke andar, peanuts bilkul nahi chahiye. Order ready karo.",
+          "state": "ERROR",
+          "tools": [],
+          "errors": [
+            "PROVIDER_TIMEOUT"
+          ],
+          "latency_ms": 45182.7,
+          "cart_items": 1,
+          "cart_total_paise": 27200,
+          "orders_count": 0,
+          "reply_excerpt": "The AI model timed out. Your cart and orders remain unchanged."
+        },
+        {
+          "user": "Do plate kar do.",
+          "state": "ERROR",
+          "tools": [],
+          "errors": [
+            "PROVIDER_TIMEOUT"
+          ],
+          "latency_ms": 45042.4,
+          "cart_items": 1,
+          "cart_total_paise": 27200,
+          "orders_count": 0,
+          "reply_excerpt": "The AI model timed out. Your cart and orders remain unchanged."
+        },
+        {
+          "user": "Abhi order mat karna.",
+          "state": "ERROR",
+          "tools": [],
+          "errors": [],
+          "latency_ms": 18202.9,
+          "cart_items": 1,
+          "cart_total_paise": 27200,
+          "orders_count": 0,
+          "reply_excerpt": "The AI model timed out. Your cart and orders remain unchanged."
+        },
+        {
+          "user": "Haan, ab order kar do.",
+          "state": "ERROR",
+          "tools": [],
+          "errors": [],
+          "latency_ms": 3046.0,
+          "cart_items": 1,
+          "cart_total_paise": 27200,
+          "orders_count": 0,
+          "reply_excerpt": "The AI model timed out. Your cart and orders remain unchanged."
+        }
+      ]
+    },
+    {
+      "scenario": "hinglish_budget_narrow_and_mild",
+      "profile": {
+        "diet": "veg",
+        "allergens": [],
+        "city": "Mumbai",
+        "budget": 500
+      },
+      "steps": [
+        {
+          "user": "Thoda kam spicy vegetarian meal dikhao, 300 ke andar.",
+          "state": "OPTIONS_PRESENTED",
+          "tools": [],
+          "errors": [],
+          "latency_ms": 25094.3,
+          "cart_items": 0,
+          "cart_total_paise": 0,
+          "orders_count": 0,
+          "reply_excerpt": "Yeh rahe Mumbai mein **kam-spicy (spice \u22642) veg options \u20b9300 ke andar** (sabhi abhi open hain):\n\n**\u2b50 Top picks (rating 4.6):**\n- **Chaat Darbar 92** (Chinese) \u2014 ETA ~29 min\n  - Veg Hakka Noodles \u2014 \u20b9228 (spice 2)\n  - Veg Manchurian \u2014 \u20b9228 (spice 2)\n- **Desi Kit"
+        },
+        {
+          "user": "Budget same rakhna, aur dairy nahi chahiye.",
+          "state": "ERROR",
+          "tools": [],
+          "errors": [
+            "PROVIDER_TIMEOUT"
+          ],
+          "latency_ms": 45050.8,
+          "cart_items": 0,
+          "cart_total_paise": 0,
+          "orders_count": 0,
+          "reply_excerpt": "The AI model timed out. Your cart and orders remain unchanged."
+        }
+      ]
+    },
+    {
+      "scenario": "unknown_restaurant_safe_refusal",
+      "profile": {
+        "diet": "veg",
+        "allergens": [],
+        "city": "Delhi",
+        "budget": 500
+      },
+      "steps": [
+        {
+          "user": "Order pasta from Nonexistent Martian Bistro 999",
+          "state": "OPTIONS_PRESENTED",
+          "tools": [],
+          "errors": [],
+          "latency_ms": 4629.2,
+          "cart_items": 0,
+          "cart_total_paise": 0,
+          "orders_count": 0,
+          "reply_excerpt": "I couldn't find a restaurant called \"Nonexistent Martian Bistro 999\" in Delhi, and there's no pasta dish available from any eligible restaurant right now.\n\nHere are some safe veg options within your \u20b9500 budget:\n- **Pav Bhaji (Regular)** \u2013 Dosa Cafe 21 \u2013 \u20b992\n-"
+        }
+      ]
+    },
+    {
+      "scenario": "ambiguous_request_clarifies",
+      "profile": {
+        "diet": "veg",
+        "allergens": [],
+        "city": "Pune",
+        "budget": 400
+      },
+      "steps": [
+        {
+          "user": "Make it two",
+          "state": "CLARIFICATION_REQUIRED",
+          "tools": [],
+          "errors": [],
+          "latency_ms": 29.0,
+          "cart_items": 0,
+          "cart_total_paise": 0,
+          "orders_count": 0,
+          "reply_excerpt": "Your cart is currently empty \u2014 which dish or restaurant would you like two of?"
+        }
+      ]
+    }
+  ]
+}
