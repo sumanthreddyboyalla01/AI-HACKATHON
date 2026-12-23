@@ -1,0 +1,83 @@
+# Render Blueprint — Twiggy Genie Production Staging Template
+# NOTE: Blueprint only — NO services are created or billed until an operator
+# explicitly connects this repository in Render and approves paid tiers.
+# Estimated baseline costs documented in PHASE9A_DEPLOYMENT_READINESS_REPORT.md.
+
+databases:
+  - name: twiggy-genie-db
+    databaseName: twiggy_genie
+    user: twiggy_owner
+    postgresMajorVersion: "16"
+    plan: basic-256mb
+    region: singapore
+    ipAllowList: [] # Private internal network only
+
+services:
+  - type: web
+    name: twiggy-genie-backend
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    region: singapore
+    plan: starter
+    healthCheckPath: /health/ready
+    preDeployCommand: alembic -c /app/alembic.ini upgrade head && python /app/scripts/seed_dataset.py
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: RATE_LIMIT_ENABLED
+        value: "true"
+      - key: RATE_LIMIT_AUTH_PER_MINUTE
+        value: "20"
+      - key: RATE_LIMIT_EVAL_PER_MINUTE
+        value: "120"
+      - key: RATE_LIMIT_CHAT_PER_MINUTE
+        value: "30"
+      - key: CHAT_DAILY_USER_TOKENS
+        value: "100000"
+      - key: CHAT_DAILY_COST_CENTS
+        value: "500"
+      - key: DATABASE_URL
+        sync: false # Set to postgresql+asyncpg://tg_api:<secret>@<internal-host>:5432/twiggy_genie?ssl=require
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: CORS_ORIGINS
+        sync: false # e.g. https://twiggy-genie-frontend.onrender.com
+      - key: MCP_ALLOWED_HOSTS
+        sync: false # e.g. twiggy-genie-backend.onrender.com,127.0.0.1:*
+      - key: MCP_ALLOWED_ORIGINS
+        sync: false # e.g. https://twiggy-genie-frontend.onrender.com
+      - key: TRUSTED_PROXY_IPS
+        sync: false # Set to verified ingress proxy IP(s) only
+      - key: MCP_INTERNAL_URL
+        value: http://127.0.0.1:8000/mcp
+      - key: DEFAULT_LLM_PROVIDER
+        value: groq
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-120b
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: DATASET_DIR
+        value: /app/data/raw/twiggy_genie_v1/twiggy_genie_v1
+
+  - type: web
+    name: twiggy-genie-frontend
+    runtime: docker
+    dockerfilePath: ./frontend/Dockerfile
+    dockerContext: ./frontend
+    region: singapore
+    plan: starter
+    healthCheckPath: /
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: ALLOW_HTTP_COOKIES
+        value: "false"
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: BACKEND_INTERNAL_URL
+        sync: false # e.g. https://twiggy-genie-backend.onrender.com

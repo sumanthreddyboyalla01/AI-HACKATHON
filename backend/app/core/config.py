@@ -4,7 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -106,6 +106,25 @@ class Settings(BaseSettings):
         if not value.startswith(("postgresql+asyncpg://", "postgresql://", "postgres://")):
             raise ValueError("DATABASE_URL must be a PostgreSQL connection URL.")
         return value
+
+    @model_validator(mode="after")
+    def enforce_production_safety(self) -> "Settings":
+        """Fail fast on unsafe configurations when APP_ENV=production."""
+        if self.app_env != "production":
+            return self
+        if self.debug:
+            raise ValueError("DEBUG must be false when APP_ENV=production.")
+        if not self.rate_limit_enabled:
+            raise ValueError("RATE_LIMIT_ENABLED must be true when APP_ENV=production.")
+        for origin in self.cors_origin_list:
+            if "*" in origin:
+                raise ValueError("Wildcard CORS_ORIGINS are forbidden in production.")
+            if not origin.startswith("https://"):
+                raise ValueError(f"CORS origin '{origin}' must use https:// in production.")
+        for origin in self.mcp_allowed_origin_list:
+            if not origin.startswith("https://"):
+                raise ValueError(f"MCP allowed origin '{origin}' must use https:// in production.")
+        return self
 
     @property
     def cors_origin_list(self) -> list[str]:

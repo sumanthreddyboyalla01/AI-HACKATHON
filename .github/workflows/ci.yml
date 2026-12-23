@@ -4,6 +4,12 @@ on:
   push:
     branches: [main, master]
   pull_request:
+  workflow_dispatch:
+    inputs:
+      approve_deploy:
+        description: "Set to 'yes' ONLY after staging checks & operator approval"
+        required: false
+        default: "no"
 
 permissions:
   contents: read
@@ -57,6 +63,7 @@ jobs:
           node-version: "22"
       - run: npm ci
       - run: npm run typecheck
+      - run: npm run lint
       - run: npm test
       - run: npm run build
       - run: npm audit --audit-level=high
@@ -191,6 +198,29 @@ jobs:
           docker compose ps
           exit 1
 
+      - name: Verify evaluator contract and 8 mandatory MCP tools
+        run: |
+          python3 scripts/verify_deployment.py --base-url http://127.0.0.1:8000
+
       - name: Tear down containers
         if: always()
         run: docker compose down -v
+
+  deploy-production:
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.approve_deploy == 'yes'
+    needs: [build-security, frontend, backend-phase1, docker-compose-parity]
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        with:
+          persist-credentials: false
+      - name: Manual production deployment gate
+        run: |
+          echo "All CI gates passed. Configure platform deploy hook via GitHub Environment secret DEPLOY_HOOK_URL before enabling automated rollout."
+          test -n "${DEPLOY_HOOK_URL:-}" || { echo "DEPLOY_HOOK_URL not configured — stopping safely before deployment."; exit 1; }
+          curl -fsS -X POST "$DEPLOY_HOOK_URL"
+        env:
+          DEPLOY_HOOK_URL: ${{ secrets.DEPLOY_HOOK_URL }}
