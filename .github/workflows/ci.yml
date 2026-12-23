@@ -33,7 +33,7 @@ jobs:
           persist-credentials: false
       - name: Check repository for secrets
         if: matrix.service == 'backend'
-        uses: aquasecurity/trivy-action@76071ef0d7ec797419534a183b498b4d6366cf37
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
         with:
           scan-type: fs
           scan-ref: .
@@ -42,7 +42,7 @@ jobs:
       - name: Build candidate image
         run: docker build -t local/${{ matrix.service }}:ci -f ${{ matrix.service }}/Dockerfile ${{ matrix.context }}
       - name: Check image packages
-        uses: aquasecurity/trivy-action@76071ef0d7ec797419534a183b498b4d6366cf37
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
         with:
           image-ref: local/${{ matrix.service }}:ci
           scanners: vuln
