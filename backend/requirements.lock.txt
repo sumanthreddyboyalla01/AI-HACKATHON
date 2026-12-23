@@ -34,7 +34,7 @@ license-expression==30.4.4
 mako==1.4.3
 markdown-it-py==4.4.0
 markupsafe==3.0.4
-mcp==1.30.0
+mcp==2.4.0
 mdurl==0.1.2
 msgpack==1.2.4
 opentelemetry-api==1.46.2
