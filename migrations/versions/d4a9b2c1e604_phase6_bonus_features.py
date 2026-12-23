@@ -20,7 +20,12 @@ depends_on: str | Sequence[str] | None = None
 def upgrade() -> None:
     op.add_column(
         "user_profiles",
-        sa.Column("timezone", sa.String(length=64), nullable=False, server_default="Asia/Kolkata"),
+        sa.Column(
+            "timezone",
+            sa.String(length=64),
+            nullable=False,
+            server_default="Asia/Kolkata",
+        ),
     )
     op.add_column(
         "user_profiles",
@@ -33,7 +38,12 @@ def upgrade() -> None:
     )
 
     group_status = postgresql.ENUM(
-        "open", "locked", "checked_out", "closed", name="group_session_status", create_type=False
+        "open",
+        "locked",
+        "checked_out",
+        "closed",
+        name="group_session_status",
+        create_type=False,
     )
     group_status.create(op.get_bind(), checkfirst=True)
 
@@ -44,7 +54,9 @@ def upgrade() -> None:
 
     op.create_table(
         "group_sessions",
-        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True, nullable=False),
+        sa.Column(
+            "id", postgresql.UUID(as_uuid=True), primary_key=True, nullable=False
+        ),
         sa.Column(
             "host_user_id",
             postgresql.UUID(as_uuid=True),
@@ -89,17 +101,23 @@ def upgrade() -> None:
             nullable=False,
             server_default=sa.text("now()"),
         ),
-        sa.CheckConstraint("budget_paise IS NULL OR budget_paise > 0", name="ck_group_budget_pos"),
+        sa.CheckConstraint(
+            "budget_paise IS NULL OR budget_paise > 0", name="ck_group_budget_pos"
+        ),
         sa.CheckConstraint("version >= 1", name="ck_group_version_pos"),
     )
-    op.create_index("idx_group_sessions_host", "group_sessions", ["host_user_id", "created_at"])
+    op.create_index(
+        "idx_group_sessions_host", "group_sessions", ["host_user_id", "created_at"]
+    )
 
     diet_enum = postgresql.ENUM(
         "veg", "jain", "eggetarian", "nonveg", name="diet_type", create_type=False
     )
     op.create_table(
         "group_participants",
-        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True, nullable=False),
+        sa.Column(
+            "id", postgresql.UUID(as_uuid=True), primary_key=True, nullable=False
+        ),
         sa.Column(
             "group_id",
             postgresql.UUID(as_uuid=True),
@@ -134,7 +152,9 @@ def upgrade() -> None:
 
     op.create_table(
         "group_cart_items",
-        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True, nullable=False),
+        sa.Column(
+            "id", postgresql.UUID(as_uuid=True), primary_key=True, nullable=False
+        ),
         sa.Column(
             "group_id",
             postgresql.UUID(as_uuid=True),
@@ -163,7 +183,9 @@ def upgrade() -> None:
         sa.UniqueConstraint(
             "group_id", "participant_id", "dish_id", name="uq_group_item_part_dish"
         ),
-        sa.CheckConstraint("quantity BETWEEN 1 AND 50", name="ck_group_item_qty_bounds"),
+        sa.CheckConstraint(
+            "quantity BETWEEN 1 AND 50", name="ck_group_item_qty_bounds"
+        ),
     )
     op.create_index("idx_group_cart_items_group", "group_cart_items", ["group_id"])
 

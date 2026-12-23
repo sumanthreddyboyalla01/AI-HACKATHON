@@ -16,6 +16,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from app.api import auth, chat, commerce, context, eval_token, groups, health, profile, voice
 from app.core.config import get_settings
 from app.core.errors import CommerceError
+from app.core.resilience import audit_response, install_access_filter
 from app.db.session import dispose_engine, get_session_factory
 from app.mcp_server.observability import mcp_metrics
 from app.mcp_server.server import build_authenticated_mcp_asgi_app, mcp
@@ -89,6 +90,7 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
+    install_access_filter()
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
@@ -110,6 +112,7 @@ def create_app() -> FastAPI:
         req_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())
         request.state.request_id = req_id
         response: Response = await call_next(request)
+        audit_response(request.url.path, response.status_code)
         response.headers["X-Request-ID"] = req_id
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"

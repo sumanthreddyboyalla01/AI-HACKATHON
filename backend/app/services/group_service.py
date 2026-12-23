@@ -50,6 +50,7 @@ from app.models.entities import (
 )
 from app.services import order_service
 from app.services.audit import record_audit_event
+from app.services.catalog_locks import locked_restaurant
 from app.services.eta import estimate_eta
 from app.services.policy_engine import (
     assert_serviceable_city,
@@ -825,13 +826,7 @@ async def preview_group_order(
     if not items or group.restaurant_id is None:
         raise CommerceError(ErrorCode.CART_EMPTY, "Group cart is empty.", http_status=400)
 
-    rest = (
-        await db.execute(
-            select(Restaurant)
-            .where(Restaurant.id == group.restaurant_id)
-            .with_for_update(read=True)
-        )
-    ).scalar_one_or_none()
+    rest = await locked_restaurant(db, group.restaurant_id)
     if rest is None or not rest.is_open:
         raise CommerceError(
             ErrorCode.RESTAURANT_CLOSED, "Restaurant is now closed.", http_status=409
@@ -1200,13 +1195,7 @@ async def place_group_order(
     if not items or group.restaurant_id is None:
         raise CommerceError(ErrorCode.CART_EMPTY, "Group cart is empty.", http_status=400)
 
-    rest = (
-        await db.execute(
-            select(Restaurant)
-            .where(Restaurant.id == group.restaurant_id)
-            .with_for_update(read=True)
-        )
-    ).scalar_one_or_none()
+    rest = await locked_restaurant(db, group.restaurant_id)
     if rest is None or not rest.is_open:
         raise CommerceError(
             ErrorCode.RESTAURANT_CLOSED, "Restaurant is now closed.", http_status=409

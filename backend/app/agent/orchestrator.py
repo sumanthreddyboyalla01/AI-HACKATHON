@@ -19,6 +19,7 @@ from typing import Any
 from uuid import UUID
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.constraints import (
@@ -479,7 +480,7 @@ async def run_chat_turn_stream(
         mcp_url=settings.mcp_internal_url, bearer_token=bearer_token
     )
 
-    # TG-10: Durable Turn-1 + multi-turn idempotency scoped to (user_id, client_message_id)
+    # TG-10 / Phase 8B Req 5: Atomic durable idempotency scoped to (user_id, client_message_id)
     idem_row: AgentClientRequest | None = None
     if client_message_id:
         existing_req = (
@@ -490,21 +491,47 @@ async def run_chat_turn_stream(
                 )
             )
         ).scalar_one_or_none()
-        if existing_req is not None and existing_req.conversation_id is not None:
-            replay_conv_id = str(existing_req.conversation_id)
-            replay_state = existing_req.final_state or AgentState.IDLE.value
+        if existing_req is not None:
+            replay_conv_id = (
+                str(existing_req.conversation_id) if existing_req.conversation_id else ""
+            )
+            if existing_req.status == "completed" and existing_req.conversation_id is not None:
+                replay_state = existing_req.final_state or AgentState.IDLE.value
+                yield _sse_event(
+                    "conversation_init",
+                    {
+                        "conversation_id": replay_conv_id,
+                        "created": False,
+                        "replayed": True,
+                        "state": replay_state,
+                    },
+                )
+                if existing_req.response_text:
+                    yield _sse_event("text_delta", {"text": existing_req.response_text})
+                yield _sse_event("done", {"status": "replayed", "state": replay_state})
+                await db.commit()
+                return
+            # Concurrent in-flight or interrupted turn: NEVER re-run side effects!
             yield _sse_event(
                 "conversation_init",
                 {
                     "conversation_id": replay_conv_id,
                     "created": False,
                     "replayed": True,
-                    "state": replay_state,
+                    "state": existing_req.final_state or AgentState.IDLE.value,
                 },
             )
-            if existing_req.response_text:
-                yield _sse_event("text_delta", {"text": existing_req.response_text})
-            yield _sse_event("done", {"status": "replayed", "state": replay_state})
+            yield _sse_event(
+                "error",
+                {
+                    "code": "REQUEST_IN_PROGRESS",
+                    "message": (
+                        "An earlier request with this client_message_id is already running or "
+                        "was interrupted. No duplicate action was executed."
+                    ),
+                },
+            )
+            yield _sse_event("done", {"status": existing_req.status, "replayed": True})
             await db.commit()
             return
 
@@ -521,14 +548,44 @@ async def run_chat_turn_stream(
         return
 
     if client_message_id:
-        idem_row = AgentClientRequest(
-            user_id=user_id,
-            client_message_id=client_message_id,
-            conversation_id=conv.id,
-            status="in_progress",
-        )
-        db.add(idem_row)
-        await db.flush()
+        try:
+            async with db.begin_nested():
+                idem_row = AgentClientRequest(
+                    user_id=user_id,
+                    client_message_id=client_message_id,
+                    conversation_id=conv.id,
+                    status="in_progress",
+                )
+                db.add(idem_row)
+                await db.flush()
+        except IntegrityError:
+            # True concurrent duplicate Turn-1 race lost cleanly via UNIQUE constraint!
+            await db.rollback()
+            existing_req = (
+                await db.execute(
+                    select(AgentClientRequest).where(
+                        AgentClientRequest.user_id == user_id,
+                        AgentClientRequest.client_message_id == client_message_id,
+                    )
+                )
+            ).scalar_one_or_none()
+            replay_conv_id = (
+                str(existing_req.conversation_id)
+                if existing_req and existing_req.conversation_id
+                else ""
+            )
+            yield _sse_event(
+                "error",
+                {
+                    "code": "REQUEST_IN_PROGRESS",
+                    "message": (
+                        "Duplicate concurrent request ignored to preserve exactly-once semantics."
+                    ),
+                    "conversation_id": replay_conv_id,
+                },
+            )
+            yield _sse_event("done", {"status": "replayed", "replayed": True})
+            return
 
     # Legacy per-conversation idempotency backstop
     if client_message_id and not created:
@@ -622,7 +679,12 @@ async def run_chat_turn_stream(
         if conv.constraints_json.get("max_eta_minutes") is not None and request_mode in ("order",)
         else None
     )
-    if eff_extra_allg or eff_req_diet or eff_budget_paise or eff_max_eta:
+    # Phase 8B Req 1 & 4: On read-only browse/track/cancel turns, NEVER touch/create Cart rows!
+    # Constraints remain safely stored in conv.constraints_json and are pushed to
+    # carts.effective_policy_json immediately before any ordering turn executes tools.
+    if request_mode == "order" and (
+        eff_extra_allg or eff_req_diet or eff_budget_paise or eff_max_eta
+    ):
         user_cart = (
             await db.execute(select(Cart).where(Cart.user_id == user_id).with_for_update())
         ).scalar_one_or_none()
@@ -711,6 +773,9 @@ async def run_chat_turn_stream(
                 "message": f"Unable to connect to MCP server ({type(exc).__name__}).",
             },
         )
+        if idem_row is not None:
+            idem_row.status = "interrupted"
+            idem_row.final_state = AgentState.ERROR.value
         _transition_state(conv, AgentState.ERROR)
         await db.commit()
         yield _sse_event("done", {"status": "error", "state": conv.state.value})
@@ -816,6 +881,9 @@ async def run_chat_turn_stream(
                     status="unavailable",
                 )
             )
+            if idem_row is not None:
+                idem_row.status = "interrupted"
+                idem_row.final_state = AgentState.ERROR.value
             _transition_state(conv, AgentState.ERROR)
             await db.commit()
             yield _sse_event(

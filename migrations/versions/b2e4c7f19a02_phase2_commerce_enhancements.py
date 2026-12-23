@@ -27,7 +27,12 @@ def upgrade() -> None:
     )
     op.add_column(
         "order_confirmations",
-        sa.Column("policy_hash", sa.CHAR(length=64), server_default=sa.text("''"), nullable=False),
+        sa.Column(
+            "policy_hash",
+            sa.CHAR(length=64),
+            server_default=sa.text("''"),
+            nullable=False,
+        ),
     )
     op.add_column(
         "order_confirmations",
@@ -40,7 +45,9 @@ def upgrade() -> None:
     )
     op.add_column(
         "order_confirmations",
-        sa.Column("budget_override_authorized_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column(
+            "budget_override_authorized_at", sa.DateTime(timezone=True), nullable=True
+        ),
     )
     op.add_column(
         "order_confirmations",
@@ -113,8 +120,12 @@ def downgrade() -> None:
     op.drop_column("orders", "accepted_at")
     op.drop_column("orders", "budget_override_used")
 
-    op.drop_constraint("ck_confirmation_override_amt_pos", "order_confirmations", type_="check")
-    op.drop_constraint("ck_confirmation_eff_budget_pos", "order_confirmations", type_="check")
+    op.drop_constraint(
+        "ck_confirmation_override_amt_pos", "order_confirmations", type_="check"
+    )
+    op.drop_constraint(
+        "ck_confirmation_eff_budget_pos", "order_confirmations", type_="check"
+    )
     op.drop_column("order_confirmations", "big_order_ack_token_hash")
     op.drop_column("order_confirmations", "budget_override_amount_paise")
     op.drop_column("order_confirmations", "budget_override_authorized_at")

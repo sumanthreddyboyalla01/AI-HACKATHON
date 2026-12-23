@@ -62,8 +62,12 @@ def upgrade() -> None:
             sa.ForeignKey("orders.id", ondelete="SET NULL"),
             nullable=True,
         ),
-        sa.Column("total_prompt_tokens", sa.Integer(), nullable=False, server_default="0"),
-        sa.Column("total_completion_tokens", sa.Integer(), nullable=False, server_default="0"),
+        sa.Column(
+            "total_prompt_tokens", sa.Integer(), nullable=False, server_default="0"
+        ),
+        sa.Column(
+            "total_completion_tokens", sa.Integer(), nullable=False, server_default="0"
+        ),
         sa.Column(
             "total_estimated_cost_usd",
             sa.Numeric(12, 6),
@@ -84,7 +88,9 @@ def upgrade() -> None:
         ),
         sa.CheckConstraint("version >= 1", name="ck_conversation_version_pos"),
     )
-    op.create_index("idx_conversations_user_updated", "conversations", ["user_id", "updated_at"])
+    op.create_index(
+        "idx_conversations_user_updated", "conversations", ["user_id", "updated_at"]
+    )
 
     op.create_table(
         "conversation_messages",
@@ -109,7 +115,9 @@ def upgrade() -> None:
             "role IN ('user', 'assistant', 'system_event')",
             name="ck_conv_msg_role",
         ),
-        sa.UniqueConstraint("conversation_id", "client_message_id", name="uq_conv_msg_client_id"),
+        sa.UniqueConstraint(
+            "conversation_id", "client_message_id", name="uq_conv_msg_client_id"
+        ),
     )
     op.create_index(
         "idx_conv_messages_conv_created",
@@ -153,7 +161,9 @@ def upgrade() -> None:
         ),
         sa.Column("policy_decision", sa.String(32), nullable=False),
         sa.Column("error_code", sa.String(64), nullable=True),
-        sa.Column("is_error", sa.Boolean(), nullable=False, server_default=sa.text("false")),
+        sa.Column(
+            "is_error", sa.Boolean(), nullable=False, server_default=sa.text("false")
+        ),
         sa.Column("duration_ms", sa.Integer(), nullable=False),
         sa.Column(
             "created_at",
@@ -163,7 +173,9 @@ def upgrade() -> None:
         ),
     )
     op.create_index(
-        "idx_tool_traces_conv_created", "tool_call_traces", ["conversation_id", "created_at"]
+        "idx_tool_traces_conv_created",
+        "tool_call_traces",
+        ["conversation_id", "created_at"],
     )
 
     op.create_table(
@@ -184,7 +196,9 @@ def upgrade() -> None:
         sa.Column("provider", sa.String(32), nullable=False),
         sa.Column("model", sa.String(120), nullable=False),
         sa.Column("prompt_tokens", sa.Integer(), nullable=False, server_default="0"),
-        sa.Column("completion_tokens", sa.Integer(), nullable=False, server_default="0"),
+        sa.Column(
+            "completion_tokens", sa.Integer(), nullable=False, server_default="0"
+        ),
         sa.Column(
             "estimated_cost_usd",
             sa.Numeric(12, 6),

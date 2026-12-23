@@ -1,27 +1,27 @@
 import type { Metadata } from "next";
-import { Fraunces, JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import localFont from "next/font/local";
 import { AuthProvider } from "@/components/AuthProvider";
 import { CartProvider } from "@/components/CartProvider";
 import { SiteHeader } from "@/components/SiteHeader";
 import "./globals.css";
 
-const displayFont = Fraunces({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
+const displayFont = localFont({
+  src: "./fonts/fraunces.woff2",
+  weight: "400 600",
   variable: "--font-display",
   display: "swap",
 });
 
-const sansFont = Plus_Jakarta_Sans({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+const sansFont = localFont({
+  src: "./fonts/plus-jakarta-sans.woff2",
+  weight: "400 700",
   variable: "--font-sans",
   display: "swap",
 });
 
-const monoFont = JetBrains_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500"],
+const monoFont = localFont({
+  src: "./fonts/jetbrains-mono.woff2",
+  weight: "400 500",
   variable: "--font-mono",
   display: "swap",
 });

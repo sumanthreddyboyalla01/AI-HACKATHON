@@ -12,6 +12,7 @@ from app.agent.memory import derive_user_order_preferences
 from app.agent.orchestrator import _public_pending_approval, run_chat_turn_stream
 from app.api.deps import AuthContext, enforce_rate_limit, get_current_auth
 from app.core.config import Settings, get_settings
+from app.core.resilience import check_budget
 from app.db.session import get_db
 from app.models.entities import Conversation, ConversationMessage, ToolCallTrace
 
@@ -41,6 +42,7 @@ async def chat_stream(
         limit=settings.rate_limit_chat_per_minute,
         settings=settings,
     )
+    await check_budget(db, auth.user_id, settings)
     auth_header = request.headers.get("Authorization", "")
     raw_token = auth_header.split(" ", 1)[1].strip() if " " in auth_header else ""
 

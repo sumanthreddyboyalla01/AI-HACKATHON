@@ -1,24 +1,22 @@
-FROM node:22-alpine AS builder
+FROM node:22-alpine3.24 AS builder
 WORKDIR /app
 
 COPY package.json package-lock.json ./
 RUN npm ci
 
 COPY . .
+ENV NEXT_TELEMETRY_DISABLED=1 CONTAINER_BUILD=1
 RUN npm run build
 
-FROM node:22-alpine AS runner
+FROM alpine:3.24 AS runner
+RUN apk upgrade --no-cache && apk add --no-cache libstdc++ ca-certificates && \
+    addgroup -g 10001 -S appgroup && adduser -S -u 10001 -G appgroup appuser
 WORKDIR /app
-ENV NODE_ENV=production \
-    PORT=3000
-
-COPY --from=builder /app/package.json /app/package-lock.json ./
-COPY --from=builder /app/.next ./.next
+ENV NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0 NEXT_TELEMETRY_DISABLED=1
+COPY --from=builder /usr/local/bin/node /usr/local/bin/node
+COPY --from=builder /app/.next/standalone ./
+COPY --from=builder /app/.next/static ./.next/static
 COPY --from=builder /app/public ./public
-COPY --from=builder /app/node_modules ./node_modules
-
-RUN addgroup -g 10001 -S appgroup && adduser -S -u 10001 -G appgroup appuser && chown -R appuser:appgroup /app
 USER appuser
-
 EXPOSE 3000
-CMD ["npm", "run", "start"]
+CMD ["node", "server.js"]

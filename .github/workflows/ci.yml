@@ -5,7 +5,62 @@ on:
     branches: [main, master]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
+  build-security:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - service: backend
+            context: .
+          - service: postgres
+            context: ./postgres
+          - service: frontend
+            context: ./frontend
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        with:
+          persist-credentials: false
+      - name: Check repository for secrets
+        if: matrix.service == 'backend'
+        uses: aquasecurity/trivy-action@76071ef0d7ec797419534a183b498b4d6366cf37
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: secret
+          exit-code: "1"
+      - name: Build candidate image
+        run: docker build -t local/${{ matrix.service }}:ci -f ${{ matrix.service }}/Dockerfile ${{ matrix.context }}
+      - name: Check image packages
+        uses: aquasecurity/trivy-action@76071ef0d7ec797419534a183b498b4d6366cf37
+        with:
+          image-ref: local/${{ matrix.service }}:ci
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npm audit --audit-level=high
+
   backend-phase1:
     runs-on: ubuntu-latest
     services:
@@ -30,9 +85,11 @@ jobs:
       JWT_SECRET_KEY: ci_only_ephemeral_signing_key_not_used_anywhere_else_9876543210
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
 
@@ -66,16 +123,44 @@ jobs:
   docker-compose-parity:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        with:
+          persist-credentials: false
 
       - name: Configure ephemeral .env for container build
         run: |
           cp .env.example .env
+          echo "TG_API_PASSWORD=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "TG_SEED_PASSWORD=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
           sed -i 's/change_me_local_postgres_password/ci_docker_pg_pw_only/g' .env
           sed -i 's/REPLACE_WITH_AT_LEAST_32_RANDOM_CHARS_GENERATED_SECURELY/ci_docker_only_secret_key_for_verification_1234567890/g' .env
 
       - name: Build and boot PostgreSQL 16 + Python 3.12 backend
         run: docker compose up --build -d postgres backend
+
+      - name: Check runtime database boundaries
+        run: |
+          docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U twiggy -d twiggy_genie <<'SQL'
+          DO $$
+          BEGIN
+            IF has_schema_privilege('tg_api', 'public', 'CREATE')
+               OR has_table_privilege('tg_api', 'restaurants', 'UPDATE')
+               OR has_any_column_privilege('tg_api', 'restaurants', 'UPDATE')
+               OR has_any_column_privilege('tg_api', 'dishes', 'UPDATE')
+               OR has_function_privilege('tg_seed', 'public.lock_checkout_dishes(text[])', 'EXECUTE')
+               OR has_function_privilege('tg_seed', 'public.lock_checkout_restaurant(text)', 'EXECUTE')
+               OR has_table_privilege('tg_seed', 'users', 'SELECT')
+               OR NOT has_table_privilege('tg_api', 'carts', 'INSERT')
+               OR NOT has_table_privilege('tg_seed', 'dishes', 'UPDATE') THEN
+              RAISE EXCEPTION 'Unexpected database privileges';
+            END IF;
+          END $$;
+          BEGIN;
+          SET LOCAL ROLE tg_api;
+          SELECT public.lock_checkout_restaurant((SELECT id FROM restaurants LIMIT 1));
+          SELECT public.lock_checkout_dishes(ARRAY(SELECT id FROM dishes LIMIT 2)::text[]);
+          ROLLBACK;
+          SQL
 
       - name: Wait for backend readiness
         run: |
@@ -93,6 +178,18 @@ jobs:
           code=$(curl -s -o /dev/null -w "%{http_code}" -X POST http://127.0.0.1:8000/mcp)
           echo "Unauth /mcp HTTP status: $code"
           test "$code" = "401"
+
+      - name: Build frontend and verify HTTP startup
+        run: |
+          docker compose up --build -d frontend
+          for i in $(seq 1 30); do
+            if curl -fsS --max-time 5 -o /dev/null http://127.0.0.1:3000/; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose ps
+          exit 1
 
       - name: Tear down containers
         if: always()

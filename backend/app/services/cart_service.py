@@ -457,7 +457,7 @@ async def update_cart_item(
             http_status=404,
         )
 
-    # Re-validate safety before allowing quantity change (incl. persisted cart policy)
+    # Re-validate safety AND active request budget before allowing quantity change
     dish, restaurant, meta = await _load_dish_with_restaurant(db, dish_id)
     eff_diet, eff_allergens, _eff_budget, _max_eta = resolve_effective_cart_constraints(
         profile_diet=profile.diet,
@@ -478,6 +478,30 @@ async def update_cart_item(
         restaurant_name=restaurant.name,
         restaurant_is_open=restaurant.is_open,
     )
+    req_budget = (cart.effective_policy_json or {}).get("max_budget_paise")
+    if req_budget is not None:
+        other_rows = (
+            await db.execute(
+                select(CartItem, Dish)
+                .join(Dish, Dish.id == CartItem.dish_id)
+                .where(CartItem.cart_id == cart.id, CartItem.dish_id != dish_id)
+            )
+        ).all()
+        projected_total = sum(ci.quantity * d.price_paise for ci, d in other_rows) + (
+            quantity * dish.price_paise
+        )
+        if projected_total > int(req_budget):
+            raise CommerceError(
+                ErrorCode.BUDGET_EXCEEDED,
+                f"Updating '{dish.name}' to qty {quantity} brings total to {projected_total} "
+                f"paise, exceeding your active request budget of {int(req_budget)} paise.",
+                http_status=400,
+                policy_rule="POL-BUDGET",
+                details={
+                    "projected_total_paise": projected_total,
+                    "effective_budget_paise": int(req_budget),
+                },
+            )
 
     item.quantity = quantity
     item.updated_at = utc_now()
@@ -582,8 +606,7 @@ async def clear_cart(
     cart = await _lock_or_create_cart(db, user_id)
     await db.execute(delete(CartItem).where(CartItem.cart_id == cart.id))
     cart.restaurant_id = None
-    cart.effective_policy_json = {}
-    cart.policy_version += 1
+    # Phase 8B Req 1: Preserve active conversational safety constraints across cart clearing!
     cart.version += 1
     cart.updated_at = utc_now()
     await db.flush()
@@ -682,6 +705,47 @@ async def substitute_cart_item(
         restaurant_name=new_rest.name,
         restaurant_is_open=new_rest.is_open,
     )
+
+    # Phase 8B Req 3: Enforce active request budget ceiling on substitution BEFORE mutation!
+    req_budget = (cart.effective_policy_json or {}).get("max_budget_paise")
+    if req_budget is not None:
+        other_rows = (
+            await db.execute(
+                select(CartItem, Dish)
+                .join(Dish, Dish.id == CartItem.dish_id)
+                .where(
+                    CartItem.cart_id == cart.id,
+                    CartItem.dish_id.notin_([old_dish_id, new_dish_id]),
+                )
+            )
+        ).all()
+        existing_new_qty = (
+            0
+            if old_dish_id == new_dish_id
+            else (
+                await db.scalar(
+                    select(CartItem.quantity).where(
+                        CartItem.cart_id == cart.id, CartItem.dish_id == new_dish_id
+                    )
+                )
+                or 0
+            )
+        )
+        projected_total = sum(ci.quantity * d.price_paise for ci, d in other_rows) + (
+            (existing_new_qty + target_qty) * new_dish.price_paise
+        )
+        if projected_total > int(req_budget):
+            raise CommerceError(
+                ErrorCode.BUDGET_EXCEEDED,
+                f"Substituting '{new_dish.name}' brings total to {projected_total} paise, "
+                f"exceeding your active request budget of {int(req_budget)} paise.",
+                http_status=400,
+                policy_rule="POL-BUDGET",
+                details={
+                    "projected_total_paise": projected_total,
+                    "effective_budget_paise": int(req_budget),
+                },
+            )
 
     # Reject cross-restaurant substitution when other items remain in the cart
     other_count = (

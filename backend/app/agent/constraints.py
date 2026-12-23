@@ -64,19 +64,21 @@ def detect_language_hint(text: str) -> str:
 
 
 def classify_request_mode(text: str) -> str:
-    """Distinguish browse, track, cancel, edit, and explicit order requests (TG-11)."""
+    """Distinguish browse, track, cancel, edit, and explicit order requests (TG-11 / Phase 8B)."""
     low = text.lower().strip()
     if re.search(r"\b(cancel (?:my |the )?order|order cancel)\b", low):
         return "cancel"
     if re.search(
-        r"\b(where is my order|track (?:my |the )?order|order status|mera order kaha)\b",
+        r"\b(where is my order|track (?:my |the )?order|order status|status kya hai|"
+        r"kahan tak pahucha|mera order kaha)\b",
         low,
     ):
         return "track"
-    # Negated ordering instructions MUST stay read-only browse!
+    # Negated ordering/cart instructions MUST stay read-only browse!
     if re.search(
         r"\b(do not order|don'?t order|not ordering|abhi order mat|order mat karo|"
-        r"order mat karna|don'?t place|do not place)\b",
+        r"order mat karna|don'?t place|do not place|do not add|don'?t add|"
+        r"just browsing|sirf dikhao)\b",
         low,
     ):
         return "browse"
@@ -114,36 +116,57 @@ def extract_turn_constraints(text: str) -> dict[str, Any]:
     if m_eta:
         out["max_eta_minutes"] = int(m_eta.group(1))
 
-    # Spice level preferences (English + Hinglish)
-    if re.search(r"\b(less spicy|mild|not spicy|kam spicy|kam teekha|thoda kam|light)\b", low):
+    # Spice level preferences (English + Hinglish; negation ALWAYS checked before positive!)
+    if re.search(
+        r"\b(less spicy|mild|not spicy|non[- ]?spicy|bilkul spicy nahi|spicy nahi|"
+        r"zyada teekha nahi|teekha nahi|kam spicy|kam teekha|mirch kam|thoda kam|light)\b",
+        low,
+    ):
         out["max_spice_level"] = 2
         out.pop("min_spice_level", None)
     elif re.search(r"\b(spicy|teekha|hot|masaledar)\b", low):
         out["min_spice_level"] = 3
 
-    # Dietary narrowing keywords (NEVER loosens profile diet)
-    if re.search(r"\b(jain|bina pyaaz|no onion|no garlic)\b", low):
+    # Dietary narrowing keywords (NEVER loosens profile diet; avoid non-jain / non-veg!)
+    if re.search(
+        r"(?<!non[- ])\b(?:pure\s+)?jain\b|\b(?:bina pyaaz|no onion|no garlic|onion[- ]?free|"
+        r"garlic[- ]?free)\b",
+        low,
+    ):
         out["requested_diet"] = "jain"
-    elif re.search(r"\b(vegetarian|pure veg)\b", low):
+    elif re.search(
+        r"\b(?:eggetarian|egg[- ]only|egg diet|veg and egg)\b",
+        low,
+    ):
+        out["requested_diet"] = "eggetarian"
+    elif re.search(
+        r"\b(?:vegetarian|pure veg|shuddh veg|shakahari|veg only|only veg|veg diet|"
+        r"no meat|without meat|meat nahi|no chicken|without chicken|"
+        r"no non[- ]?veg|non[- ]?veg nahi)\b",
+        low,
+    ):
         out["requested_diet"] = "veg"
 
-    # Negated allergen exclusions (TG-11): supports compound lists ("no peanuts or dairy")
-    # and explicit allergy declarations ("dairy allergy", "allergic to soy and gluten").
+    # Negated allergen exclusions (English + Hinglish + compound lists + "-free" / " free")
     allergens: set[str] = set()
     clause_patterns = (
-        r"\b(?:no|without|exclude|avoid)\s+([^.,;!?]+)",
+        r"\b(?:no|without|exclude|avoid|bina|"
+        r"do not (?:add|include)|don'?t (?:add|include))\s+([^.,;!?]+)",
         r"\ballergic\s+to\s+([^.,;!?]+)",
-        r"\b([^.,;!?]+?)\s+allerg(?:y|ic)\b",
-        r"\b([^.,;!?]+?)\s+(?:bilkul\s+)?(?:nahi|nahin|mat|free)\b",
+        r"\b([^.,;!?]+?)\s+(?:se\s+)?allerg(?:y|ic)\b",
+        r"\b([^.,;!?]+?)\s+(?:bilkul\s+)?(?:nahi|nahin|mat|free|hata do|avoid)\b",
     )
     matched_clauses: list[str] = []
     for cpat in clause_patterns:
         for m in re.finditer(cpat, low):
             matched_clauses.append(m.group(1))
+    if re.search(r"\beggless\b", low):
+        allergens.add("egg")
     for alias, canonical in ALLERGEN_ALIASES.items():
-        alias_pat = rf"\b{re.escape(alias.replace('_', ' '))}\b"
+        alias_term = re.escape(alias.replace("_", " "))
+        alias_pat = rf"\b{alias_term}\b"
         if any(re.search(alias_pat, cl) for cl in matched_clauses) or re.search(
-            rf"\b{re.escape(alias.replace('_', ' '))}-free\b", low
+            rf"\b{alias_term}[- ]free\b", low
         ):
             allergens.add(canonical)
     if allergens:

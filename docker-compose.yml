@@ -1,6 +1,13 @@
+x-app: &app
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs:
+    - /tmp:rw,nosuid,nodev,size=128m,mode=1777
+
 services:
   postgres:
-    image: postgres:16-alpine
+    build: ./postgres
     container_name: twiggy-genie-postgres
     restart: unless-stopped
     environment:
@@ -18,22 +25,71 @@ services:
       timeout: 5s
       retries: 10
 
+  migrate:
+    <<: *app
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-twiggy}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-twiggy_genie}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in .env}
+    command: ["alembic", "-c", "/app/alembic.ini", "upgrade", "head"]
+
+  grants:
+    <<: *app
+    build: ./postgres
+    user: postgres
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER:-twiggy}
+      PGDATABASE: ${POSTGRES_DB:-twiggy_genie}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      TG_API_PASSWORD: ${TG_API_PASSWORD:?Set TG_API_PASSWORD}
+      TG_SEED_PASSWORD: ${TG_SEED_PASSWORD:?Set TG_SEED_PASSWORD}
+    volumes:
+      - ./scripts/runtime_grants.sql:/runtime_grants.sql:ro
+    entrypoint: ["psql", "-X", "-v", "ON_ERROR_STOP=1", "-f", "/runtime_grants.sql"]
+
+  seed:
+    <<: *app
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    depends_on:
+      grants:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: postgresql+asyncpg://tg_seed:${TG_SEED_PASSWORD:?Set TG_SEED_PASSWORD}@postgres:5432/${POSTGRES_DB:-twiggy_genie}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in .env}
+      DATASET_DIR: /app/data/raw/twiggy_genie_v1/twiggy_genie_v1
+    command: ["python", "/app/scripts/seed_dataset.py"]
+
   backend:
+    <<: *app
     build:
       context: .
       dockerfile: backend/Dockerfile
     container_name: twiggy-genie-backend
     restart: unless-stopped
     depends_on:
-      postgres:
-        condition: service_healthy
+      seed:
+        condition: service_completed_successfully
     environment:
       APP_ENV: ${APP_ENV:-development}
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-twiggy}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-twiggy_genie}
+      DATABASE_URL: postgresql+asyncpg://tg_api:${TG_API_PASSWORD:?Set TG_API_PASSWORD}@postgres:5432/${POSTGRES_DB:-twiggy_genie}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in .env}
       JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
       JWT_ACCESS_TOKEN_EXPIRE_MINUTES: ${JWT_ACCESS_TOKEN_EXPIRE_MINUTES:-30}
       JWT_REFRESH_TOKEN_EXPIRE_DAYS: ${JWT_REFRESH_TOKEN_EXPIRE_DAYS:-7}
+      RATE_LIMIT_CHAT_PER_MINUTE: ${RATE_LIMIT_CHAT_PER_MINUTE:-30}
+      CHAT_DAILY_USER_TOKENS: ${CHAT_DAILY_USER_TOKENS:-0}
+      CHAT_DAILY_COST_CENTS: ${CHAT_DAILY_COST_CENTS:-0}
       JWT_EVAL_TOKEN_EXPIRE_MINUTES: ${JWT_EVAL_TOKEN_EXPIRE_MINUTES:-120}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
       MCP_ALLOWED_HOSTS: ${MCP_ALLOWED_HOSTS:-127.0.0.1:*,localhost:*,backend:*}
@@ -44,7 +100,7 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       DATASET_DIR: /app/data/raw/twiggy_genie_v1/twiggy_genie_v1
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready')"]
       interval: 10s
@@ -52,6 +108,7 @@ services:
       retries: 5
 
   frontend:
+    <<: *app
     build:
       context: ./frontend
       dockerfile: Dockerfile
@@ -65,7 +122,7 @@ services:
       BACKEND_INTERNAL_URL: http://backend:8000
       ALLOW_HTTP_COOKIES: ${ALLOW_HTTP_COOKIES:-true}
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
 
 volumes:
   pgdata:

@@ -80,7 +80,9 @@ def upgrade() -> None:
             sa.ForeignKey("conversations.id", ondelete="CASCADE"),
             nullable=True,
         ),
-        sa.Column("status", sa.String(length=24), nullable=False, server_default="in_progress"),
+        sa.Column(
+            "status", sa.String(length=24), nullable=False, server_default="in_progress"
+        ),
         sa.Column("response_text", sa.Text(), nullable=True),
         sa.Column("final_state", sa.String(length=40), nullable=True),
         sa.Column(
@@ -89,7 +91,9 @@ def upgrade() -> None:
             nullable=False,
             server_default=sa.text("now()"),
         ),
-        sa.UniqueConstraint("user_id", "client_message_id", name="uq_agent_client_req_user_msg"),
+        sa.UniqueConstraint(
+            "user_id", "client_message_id", name="uq_agent_client_req_user_msg"
+        ),
     )
 
 

@@ -1,0 +1,6 @@
+# Install as /etc/cron.d/twiggy-backup after provisioning the account and storage.
+SHELL=/bin/bash
+PATH=/usr/lib/postgresql/16/bin:/usr/bin:/bin
+PGSERVICE=twiggy_backup
+BACKUP_DIR=/srv/twiggy/backups
+15 2 * * * twiggybackup /bin/bash /opt/twiggy/ops/backup.sh

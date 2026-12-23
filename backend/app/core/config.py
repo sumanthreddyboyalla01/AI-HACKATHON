@@ -48,6 +48,9 @@ class Settings(BaseSettings):
     mcp_allowed_hosts: str = "127.0.0.1:*,localhost:*"
     mcp_allowed_origins: str = "http://127.0.0.1:3000,http://localhost:3000"
 
+    # Zero disables the corresponding daily UTC admission check.
+    chat_daily_user_tokens: int = Field(default=0, ge=0)
+    chat_daily_cost_cents: int = Field(default=0, ge=0)
     rate_limit_enabled: bool = True
     rate_limit_auth_per_minute: int = Field(default=20, ge=1, le=1000)
     rate_limit_eval_per_minute: int = Field(default=120, ge=1, le=5000)

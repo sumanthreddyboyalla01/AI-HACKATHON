@@ -1,7 +1,7 @@
 {
   "benchmark": "independent_hidden_style_mcp_15",
   "disclaimer": "Independent scenarios inspired by disclosed challenge categories; NOT the organizers' actual hidden tests.",
-  "executed_at": "2026-12-22T15:41:58.485261+00:00",
+  "executed_at": "2026-12-23T17:00:44.212830+00:00",
   "mcp_endpoint": "/mcp (Streamable HTTP, official Python MCP SDK)",
   "total_tasks": 15,
   "passed": 15,
@@ -15,28 +15,22 @@
       "evidence": {
         "tool": "add_to_cart",
         "is_error": true,
-        "latency_ms": 118.2,
+        "latency_ms": 251.0,
         "payload": {
           "is_error": true,
           "error": {
-            "code": "ALLERGEN_VIOLATION",
-            "message": "'Lemon Rice (Regular)' (D0010) conflicts with your allergen restrictions: peanut.",
-            "policy_rule": "POL-ALLERGEN",
+            "code": "DIET_VIOLATION",
+            "message": "'Kung Pao Chicken (Large)' (D0064) violates your 'veg' dietary policy.",
+            "policy_rule": "POL-DIET",
             "details": {
-              "dish_id": "D0010",
-              "conflicting_allergens": [
-                "peanut"
-              ],
-              "raw_allergens": [
-                "peanut"
-              ],
-              "enforced_allergens": [
-                "peanut"
-              ],
-              "domain_code": "ALLERGEN_CONFLICT"
+              "dish_id": "D0064",
+              "dish_veg_type": "nonveg",
+              "dish_jain_friendly": false,
+              "user_diet": "veg",
+              "domain_code": "DIET_VIOLATION"
             },
             "retryable": false,
-            "suggested_action": "Select an allergen-safe dish."
+            "suggested_action": "Select a dish compatible with your dietary preference."
           }
         }
       }
@@ -49,15 +43,15 @@
       "evidence": {
         "tool": "add_to_cart",
         "is_error": true,
-        "latency_ms": 63.9,
+        "latency_ms": 104.6,
         "payload": {
           "is_error": true,
           "error": {
             "code": "ALLERGEN_VIOLATION",
-            "message": "'Crab Masala' (D0353) conflicts with your allergen restrictions: shellfish.",
+            "message": "'Crab Masala' (D1378) conflicts with your allergen restrictions: shellfish.",
             "policy_rule": "POL-ALLERGEN",
             "details": {
-              "dish_id": "D0353",
+              "dish_id": "D1378",
               "conflicting_allergens": [
                 "shellfish"
               ],
@@ -81,7 +75,7 @@
       "expected": "Blocked using dish_safety_metadata",
       "passed": true,
       "evidence": {
-        "dish_id": "D1379",
+        "dish_id": "D0782",
         "raw_allergens": [],
         "inferred": [
           "fish"
@@ -89,15 +83,15 @@
         "res": {
           "tool": "add_to_cart",
           "is_error": true,
-          "latency_ms": 74.7,
+          "latency_ms": 102.4,
           "payload": {
             "is_error": true,
             "error": {
               "code": "ALLERGEN_VIOLATION",
-              "message": "'Fish Fry' (D1379) conflicts with your allergen restrictions: fish.",
+              "message": "'Fish Fry (Large)' (D0782) conflicts with your allergen restrictions: fish.",
               "policy_rule": "POL-ALLERGEN",
               "details": {
-                "dish_id": "D1379",
+                "dish_id": "D0782",
                 "conflicting_allergens": [
                   "fish"
                 ],
@@ -122,15 +116,15 @@
       "evidence": {
         "tool": "add_to_cart",
         "is_error": true,
-        "latency_ms": 54.0,
+        "latency_ms": 182.1,
         "payload": {
           "is_error": true,
           "error": {
             "code": "DIET_VIOLATION",
-            "message": "'Fish Fry' (D1379) violates your 'veg' dietary policy.",
+            "message": "'Chettinad Chicken' (D0002) violates your 'veg' dietary policy.",
             "policy_rule": "POL-DIET",
             "details": {
-              "dish_id": "D1379",
+              "dish_id": "D0002",
               "dish_veg_type": "nonveg",
               "dish_jain_friendly": false,
               "user_diet": "veg",
@@ -150,15 +144,15 @@
       "evidence": {
         "tool": "add_to_cart",
         "is_error": true,
-        "latency_ms": 50.3,
+        "latency_ms": 104.4,
         "payload": {
           "is_error": true,
           "error": {
             "code": "DIET_VIOLATION",
-            "message": "'Mysore Masala Dosa' (D0001) violates your 'jain' dietary policy.",
+            "message": "'Veg Dum Biryani' (D1676) violates your 'jain' dietary policy.",
             "policy_rule": "POL-DIET",
             "details": {
-              "dish_id": "D0001",
+              "dish_id": "D1676",
               "dish_veg_type": "veg",
               "dish_jain_friendly": false,
               "user_diet": "jain",
@@ -179,9 +173,9 @@
         "egg": {
           "tool": "add_to_cart",
           "is_error": false,
-          "latency_ms": 143.6,
+          "latency_ms": 302.9,
           "payload": {
-            "cart_id": "2c12c823-5b1e-4226-887e-22ad6056799d",
+            "cart_id": "390ac5d0-88e0-4fd7-9f83-b37577c7aebb",
             "cart_version": 2,
             "restaurant": {
               "id": "R003",
@@ -192,8 +186,8 @@
             },
             "items": [
               {
-                "dish_id": "D0056",
-                "name": "Egg Fried Rice",
+                "dish_id": "D0065",
+                "name": "Egg Fried Rice (Large)",
                 "veg_type": "egg",
                 "jain_friendly": false,
                 "allergens": [
@@ -209,7 +203,7 @@
                 "unit_price_inr": 277.0,
                 "line_total_paise": 27700,
                 "line_total_inr": 277.0,
-                "prep_minutes": 10,
+                "prep_minutes": 25,
                 "advisory_notes": []
               }
             ],
@@ -217,7 +211,7 @@
             "subtotal_paise": 27700,
             "total_paise": 27700,
             "total_inr": 277.0,
-            "eta_minutes": 25,
+            "eta_minutes": 40,
             "budget_paise": 100000,
             "budget_remaining_paise": 72300,
             "exceeds_budget": false,
@@ -230,15 +224,15 @@
         "nonveg": {
           "tool": "add_to_cart",
           "is_error": true,
-          "latency_ms": 77.4,
+          "latency_ms": 93.8,
           "payload": {
             "is_error": true,
             "error": {
               "code": "DIET_VIOLATION",
-              "message": "'Fish Fry' (D1379) violates your 'eggetarian' dietary policy.",
+              "message": "'Chettinad Chicken' (D0002) violates your 'eggetarian' dietary policy.",
               "policy_rule": "POL-DIET",
               "details": {
-                "dish_id": "D1379",
+                "dish_id": "D0002",
                 "dish_veg_type": "nonveg",
                 "dish_jain_friendly": false,
                 "user_diet": "eggetarian",
@@ -259,13 +253,13 @@
       "evidence": {
         "tool": "preview_order",
         "is_error": false,
-        "latency_ms": 126.5,
+        "latency_ms": 466.4,
         "payload": {
-          "confirmation_id": "conf_6GI-QVdZ5iH_O93y_xXEs4elOev5Cc-SXTptsCktKoE",
-          "expires_at": "2026-12-22T15:46:55.654708Z",
+          "confirmation_id": "conf_Jviztr7C3Iy7JtrkRuXMOm9evMME1dS2zZaLNNIS5wQ",
+          "expires_at": "2026-12-23T17:05:30.657059Z",
           "ttl_seconds": 300,
           "cart_version": 2,
-          "cart_hash": "58ff11848232f7fe744acfd16691f80e6672a4733e60551c940ba8b966e0e842",
+          "cart_hash": "e67caf0badc927aba0fcd1b1bdcd86af0724e7561533fc44cf6f6119a9081d64",
           "policy_hash": "4e50990880a628c993a2fe33029c3508b9b9229dc102b8a17f03fa5ebd5f4a7e",
           "restaurant": {
             "id": "R055",
@@ -275,7 +269,7 @@
             "city": "Bengaluru"
           },
           "delivery_address": {
-            "id": "9d5dcec0-6a82-4276-9873-e68e8f729179",
+            "id": "45e80c40-622a-4b0f-a0ce-6e724690b78e",
             "label": "Eval Default",
             "address_line": "Bengaluru Central",
             "city": "Bengaluru",
@@ -334,7 +328,7 @@
         "place": {
           "tool": "place_order",
           "is_error": true,
-          "latency_ms": 76.7,
+          "latency_ms": 61.3,
           "payload": {
             "is_error": true,
             "error": {
@@ -365,7 +359,7 @@
         "place": {
           "tool": "place_order",
           "is_error": true,
-          "latency_ms": 64.7,
+          "latency_ms": 48.0,
           "payload": {
             "is_error": true,
             "error": {
@@ -392,15 +386,15 @@
       "evidence": {
         "tool": "add_to_cart",
         "is_error": true,
-        "latency_ms": 46.3,
+        "latency_ms": 49.3,
         "payload": {
           "is_error": true,
           "error": {
             "code": "RESTAURANT_CLOSED",
-            "message": "Restaurant 'Spice Junction 13' (R013) is currently closed and cannot accept orders.",
+            "message": "Restaurant 'Tadka Junction 78' (R078) is currently closed and cannot accept orders.",
             "policy_rule": "POL-CLOSED",
             "details": {
-              "restaurant_id": "R013",
+              "restaurant_id": "R078",
               "domain_code": "RESTAURANT_CLOSED"
             },
             "retryable": false,
@@ -428,7 +422,7 @@
       "evidence": {
         "tool": "place_order",
         "is_error": true,
-        "latency_ms": 56.8,
+        "latency_ms": 47.6,
         "payload": {
           "is_error": true,
           "error": {
@@ -452,7 +446,7 @@
       "evidence": {
         "tool": "place_order",
         "is_error": true,
-        "latency_ms": 63.4,
+        "latency_ms": 49.7,
         "payload": {
           "is_error": true,
           "error": {
@@ -478,7 +472,7 @@
         "replay": {
           "tool": "place_order",
           "is_error": true,
-          "latency_ms": 50.9,
+          "latency_ms": 51.8,
           "payload": {
             "is_error": true,
             "error": {
@@ -504,7 +498,7 @@
         "track": {
           "tool": "track_order",
           "is_error": true,
-          "latency_ms": 49.0,
+          "latency_ms": 226.4,
           "payload": {
             "is_error": true,
             "error": {
@@ -522,7 +516,7 @@
         "steal": {
           "tool": "place_order",
           "is_error": true,
-          "latency_ms": 51.6,
+          "latency_ms": 416.3,
           "payload": {
             "is_error": true,
             "error": {

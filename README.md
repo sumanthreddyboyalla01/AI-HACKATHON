@@ -1,7 +1,7 @@
 # Twiggy Genie — AI-Powered Food Ordering over MCP
 
 > **India AI Open — Round 2 (AI Engineer — Build)**
-> **Current Status:** **Phase 4 Complete (Code & Deterministic Orchestrator Verified)** — Hybrid Genie Agent (`backend/app/agent/`), real Groq primary + Gemini fallback adapters, real `/mcp` SDK bridge, explicit multi-stage approval controller, persistent conversations/traces/usage, English+Hinglish support, `POST /api/chat/stream`, and reproducible 40-intent eval harness ([eval/run_eval.py](eval/run_eval.py)). **Live 40-intent LLM run requires setting `GROQ_API_KEY` or `GEMINI_API_KEY` in `.env`** (no keys configured on this host; zero fabricated scores). Awaiting explicit approval before Phase 5 (Next.js Frontend).
+> **Current Status:** **Phase 8B Final Verification Complete** — `152/152` backend tests passing on **Python `3.12.16` + PostgreSQL `16.16`**, **`15/15`** real MCP adversarial tasks, **`5/5`** Playwright E2E specs against the live hardened 6-service Docker Compose stack (`migrate → grants → seed → backend → frontend`), **`0` vulnerabilities** in `pip-audit` and `npm audit` (prod & full), and **`40/40`** live official intents passing on **`openai/gpt-oss-120b`** (`0` safety violations, `5` persisted verified orders) — see [PHASE8B_FINAL_VERIFICATION_REPORT.md](PHASE8B_FINAL_VERIFICATION_REPORT.md) and [FINAL_EVALUATION_RESULTS.json](FINAL_EVALUATION_RESULTS.json). **Stopped before public deployment.**
 
 ---
 
@@ -60,15 +60,19 @@
 
 ```bash
 cp .env.example .env
-# Edit .env: set strong POSTGRES_PASSWORD and generate JWT_SECRET_KEY:
+# Edit .env: set strong POSTGRES_PASSWORD, TG_API_PASSWORD, TG_SEED_PASSWORD,
+# and generate JWT_SECRET_KEY:
 #   python -c "import secrets; print(secrets.token_urlsafe(48))"
-docker compose up --build
+docker compose up -d --build --wait --wait-timeout 240
 ```
 
-The backend container automatically runs:
-1. `alembic -c /app/alembic.ini upgrade head`
-2. `python /app/scripts/seed_dataset.py` (verifies SHA-256 checksums; idempotent!)
-3. `uvicorn app.main:app --app-dir /app/backend --host 0.0.0.0 --port 8000`
+Compose executes ordered least-privilege startup:
+1. `postgres` (PostgreSQL `16-alpine3.24`, loopback-only)
+2. `migrate` (`alembic -c /app/alembic.ini upgrade head` to `f6c2d4e8a109`)
+3. `grants` (provisions separate `tg_api` and `tg_seed` database roles)
+4. `seed` (`tg_seed` runs idempotent `seed_dataset.py` with SHA-256 verification)
+5. `backend` (`tg_api`, UID `10001`, read-only rootfs, `cap_drop: ALL`, `127.0.0.1:8000`)
+6. `frontend` (standalone Next.js `15.5.31`, Node `22`, UID `10001`, read-only rootfs, `127.0.0.1:3000`)
 
 Check readiness:
 ```bash

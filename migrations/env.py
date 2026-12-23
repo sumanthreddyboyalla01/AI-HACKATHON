@@ -13,9 +13,9 @@ _BACKEND_DIR = Path(__file__).resolve().parents[1] / "backend"
 if str(_BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(_BACKEND_DIR))
 
-from app.core.config import get_settings  # noqa: E402
-from app.db.base import Base  # noqa: E402
-from app.models import entities as _entities  # noqa: E402, F401
+from app.core.config import get_settings
+from app.db.base import Base
+from app.models import entities as _entities  # noqa: F401
 
 config = context.config
 if config.config_file_name is not None:

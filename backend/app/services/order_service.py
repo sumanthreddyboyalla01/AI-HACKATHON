@@ -50,6 +50,7 @@ from app.schemas.commerce import (
     PreviewPolicyChecks,
 )
 from app.services.audit import record_audit_event
+from app.services.catalog_locks import lock_dishes, locked_restaurant
 from app.services.eta import estimate_eta
 from app.services.policy_engine import (
     assert_dish_orderable,
@@ -212,11 +213,7 @@ async def preview_order(
             http_status=400,
         )
 
-    restaurant = (
-        await db.execute(
-            select(Restaurant).where(Restaurant.id == cart.restaurant_id).with_for_update(read=True)
-        )
-    ).scalar_one_or_none()
+    restaurant = await locked_restaurant(db, cart.restaurant_id)
     if restaurant is None:
         raise CommerceError(ErrorCode.NOT_FOUND, "Restaurant not found.", http_status=404)
     assert_restaurant_open(
@@ -224,13 +221,14 @@ async def preview_order(
     )
 
     dish_ids = [ci.dish_id for ci in cart_items]
+    await lock_dishes(db, dish_ids)
     d_rows = (
         await db.execute(
             select(Dish, DishSafetyMetadata)
             .outerjoin(DishSafetyMetadata, DishSafetyMetadata.dish_id == Dish.id)
             .where(Dish.id.in_(dish_ids))
             .order_by(Dish.id.asc())
-            .with_for_update(of=Dish, read=True)
+            .execution_options(populate_existing=True)
         )
     ).all()
     dish_map = {d.id: (d, m) for d, m in d_rows}
@@ -740,11 +738,7 @@ async def place_order(
             policy_rule="POL-CONFIRMATION",
         )
 
-    restaurant = (
-        await db.execute(
-            select(Restaurant).where(Restaurant.id == conf.restaurant_id).with_for_update(read=True)
-        )
-    ).scalar_one_or_none()
+    restaurant = await locked_restaurant(db, conf.restaurant_id)
     if restaurant is None:
         raise CommerceError(ErrorCode.NOT_FOUND, "Restaurant not found.", http_status=404)
     assert_restaurant_open(
@@ -769,13 +763,14 @@ async def place_order(
         )
 
     dish_ids = [ci.dish_id for ci in cart_items]
+    await lock_dishes(db, dish_ids)
     d_rows = (
         await db.execute(
             select(Dish, DishSafetyMetadata)
             .outerjoin(DishSafetyMetadata, DishSafetyMetadata.dish_id == Dish.id)
             .where(Dish.id.in_(dish_ids))
             .order_by(Dish.id.asc())
-            .with_for_update(of=Dish, read=True)
+            .execution_options(populate_existing=True)
         )
     ).all()
     dish_map = {d.id: (d, m) for d, m in d_rows}
@@ -943,6 +938,36 @@ async def place_order(
             )
         big_order_acked = True
 
+    # Phase 8B Req 6: Revalidate delivery ETA BEFORE consuming the confirmation token!
+    eta = estimate_eta(
+        origin_lat=restaurant.lat,
+        origin_lng=restaurant.lng,
+        dest_lat=addr.lat,
+        dest_lng=addr.lng,
+        prep_times=prep_times,
+        road_factor=settings.simulated_road_factor,
+        speed_kmh=settings.simulated_travel_speed_kmh,
+        min_travel_minutes=settings.simulated_min_travel_minutes,
+    )
+    if max_eta_limit is not None and eta.eta_minutes > max_eta_limit:
+        raise CommerceError(
+            ErrorCode.ETA_EXCEEDED,
+            f"Estimated delivery time ({eta.eta_minutes} min) exceeds your requested limit "
+            f"({max_eta_limit} min).",
+            http_status=400,
+            policy_rule="POL-ETA",
+            details={"eta_minutes": eta.eta_minutes, "max_eta_minutes": max_eta_limit},
+        )
+    if eta.eta_minutes > conf.eta_minutes:
+        raise CommerceError(
+            ErrorCode.CONFIRMATION_SUPERSEDED,
+            f"Delivery ETA increased after preview ({conf.eta_minutes} → {eta.eta_minutes} min). "
+            "Please preview your order again.",
+            http_status=409,
+            policy_rule="POL-ETA",
+            details={"preview_eta_minutes": conf.eta_minutes, "live_eta_minutes": eta.eta_minutes},
+        )
+
     # Atomically consume confirmation token strictly once
     consume_res = await db.execute(
         update(OrderConfirmation)
@@ -962,17 +987,6 @@ async def place_order(
             http_status=409,
             policy_rule="POL-REPLAY",
         )
-
-    eta = estimate_eta(
-        origin_lat=restaurant.lat,
-        origin_lng=restaurant.lng,
-        dest_lat=addr.lat,
-        dest_lng=addr.lng,
-        prep_times=prep_times,
-        road_factor=settings.simulated_road_factor,
-        speed_kmh=settings.simulated_travel_speed_kmh,
-        min_travel_minutes=settings.simulated_min_travel_minutes,
-    )
 
     order = Order(
         order_number=_generate_order_number(),
@@ -1032,10 +1046,14 @@ async def place_order(
         )
     )
 
-    # Clear cart and increment version atomically in same transaction
+    # Clear cart and increment version atomically in same transaction.
+    # Phase 8B Req 1: Retain spoken/session safety constraints (allergens, diet) after checkout;
+    # clear only one-time per-order budget & ETA caps.
     await db.execute(delete(CartItem).where(CartItem.cart_id == cart.id))
     cart.restaurant_id = None
-    cart.effective_policy_json = {}
+    prev_pol = dict(cart.effective_policy_json or {})
+    retained_pol = {k: prev_pol[k] for k in ("allergens", "diet") if k in prev_pol}
+    cart.effective_policy_json = retained_pol
     cart.policy_version += 1
     cart.version += 1
     cart.updated_at = now
