@@ -1,4 +1,4 @@
-FROM postgres:16-alpine3.24
+FROM postgres:19-alpine3.24
 # Preserve the entrypoint's user switch using Alpine's native privilege dropper.
 RUN apk upgrade --no-cache && apk add --no-cache su-exec && \
     grep -q 'exec gosu postgres' /usr/local/bin/docker-entrypoint.sh && \
