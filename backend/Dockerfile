@@ -1,5 +1,5 @@
 FROM ghcr.io/astral-sh/uv:0.7.12 AS uv
-FROM python:3.12-alpine3.24 AS base
+FROM python:3.15-alpine3.24 AS base
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
