@@ -10,9 +10,9 @@ RUN apk upgrade --no-cache && addgroup -g 10001 -S appgroup && \
     adduser -S -D -u 10001 -G appgroup appuser
 
 FROM base AS dependencies
+COPY --from=uv /uv /usr/local/bin/uv
 COPY backend/pyproject.toml backend/requirements.lock.txt /build/
-RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
-    --mount=type=cache,target=/root/.cache/uv \
+RUN --mount=type=cache,target=/root/.cache/uv \
     uv venv /opt/venv && \
     uv pip install --link-mode=copy --python /opt/venv/bin/python --only-binary :all: \
     -c /build/requirements.lock.txt -r /build/pyproject.toml
@@ -27,16 +27,17 @@ COPY data/raw /app/data/raw
 
 # Tests and audits use the same runtime dependencies with development tools added.
 FROM app AS validation
-RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
-    --mount=type=cache,target=/root/.cache/uv \
+COPY --from=uv /uv /usr/local/bin/uv
+RUN --mount=type=cache,target=/root/.cache/uv \
     uv pip install --link-mode=copy --python /opt/venv/bin/python --only-binary :all: \
     -r backend/requirements.lock.txt && uv pip check --python /opt/venv/bin/python
 USER appuser
 
 FROM app AS runtime
-RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
-    uv pip uninstall --python /usr/local/bin/python --system pip && \
-    /usr/local/bin/python -c "import importlib.util; assert importlib.util.find_spec('pip') is None"
+COPY --from=uv /uv /usr/local/bin/uv
+RUN uv pip uninstall --python /usr/local/bin/python --system pip && \
+    /usr/local/bin/python -c "import importlib.util; assert importlib.util.find_spec('pip') is None" && \
+    rm -f /usr/local/bin/uv
 USER appuser
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--app-dir", "/app/backend", "--host", "0.0.0.0", "--port", "8000"]
