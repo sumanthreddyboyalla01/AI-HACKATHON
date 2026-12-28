@@ -40,7 +40,7 @@ msgpack==1.2.4
 opentelemetry-api==1.46.2
 packageurl-python==0.17.6
 packaging==26.4
-pip==26.3
+pip==26.3.1
 pip-api==0.0.35
 pip-audit==2.10.1
 pip-requirements-parser==32.0.1
