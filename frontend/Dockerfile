@@ -8,7 +8,7 @@ COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1 CONTAINER_BUILD=1
 RUN npm run build
 
-FROM alpine:3.24 AS runner
+FROM alpine:3.25 AS runner
 RUN apk upgrade --no-cache && apk add --no-cache libstdc++ ca-certificates && \
     addgroup -g 10001 -S appgroup && adduser -S -u 10001 -G appgroup appuser
 WORKDIR /app
